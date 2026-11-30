@@ -287,12 +287,13 @@ table.list tr.click:hover td { background: #faf7ef; }
 }
 
 /* Fiches identifiants */
-/* 2 étiquettes par ligne, 5 lignes par page A4 (190 × 277 mm utiles) ; une page = un bloc suivi d'un saut de page */
-.ticket-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 54mm; width: 100%; max-width: 190mm; margin-bottom: 16px; }
-.ticket { border: 1px dashed #999; padding: 3mm 4mm; display: flex; gap: 10px; align-items: center; min-width: 0; overflow: hidden; }
+/* 2 étiquettes par ligne, 5 lignes par page A4 ; une page = un bloc suivi d'un saut de page. Bloc de 180 × 240 mm :
+   il tient même avec les marges et l'en-tête que Safari ajoute à l'impression (sinon la dernière ligne déborde et se coupe) */
+.ticket-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 48mm; width: 100%; max-width: 180mm; margin-bottom: 16px; }
+.ticket { border: 1px dashed #999; padding: 2mm 3mm; display: flex; gap: 10px; align-items: center; min-width: 0; overflow: hidden; }
 .ticket-side { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; }
 .ticket-side img { width: 44px; }
-.ticket-qr { width: 20mm; height: 20mm; }
+.ticket-qr { width: 18mm; height: 18mm; }
 .ticket-qr svg { width: 100%; height: 100%; display: block; }
 .ticket-body { min-width: 0; flex: 1; }
 .ticket .cred b { overflow-wrap: anywhere; }
@@ -303,7 +304,7 @@ table.list tr.click:hover td { background: #faf7ef; }
   .noprint, .topbar { display: none !important; }
   body { background: #fff; }
   .page { padding: 0; max-width: none; }
-  .ticket-page { width: 190mm; max-width: 190mm; margin: 0; break-after: page; page-break-after: always; }
+  .ticket-page { width: 180mm; max-width: 180mm; height: 240mm; margin: 0 auto; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always; }
   .ticket-page:last-child { break-after: auto; page-break-after: auto; }
   .eleve-shell, .page, body, html { overflow: visible !important; height: auto !important; }
 }
