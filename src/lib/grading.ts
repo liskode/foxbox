@@ -1,5 +1,5 @@
 // Calculs de l'onglet Correction : notes, statistiques, partage avec l'élève, lien avec les cartes.
-import { db, byName, groupStudents, isClass, uid, SUBJECTS, type Evaluation, type Group, type Result, type ResultShare, type Student, type Unit } from './db';
+import { db, byName, groupStudents, isClass, uid, SUBJECTS, type Evaluation, type Group, type Result, type ResultShare, type Student, type Team, type Unit } from './db';
 import { levelOfName, nextSeanceCode } from './units';
 import { competenceScores, loadCompetences, type Competence } from './competences';
 import { today } from './dates';
@@ -115,10 +115,52 @@ export async function syncAllShares(ev: Evaluation) {
   for (const r of rs) await syncShare(ev, r);
 }
 
+// Équipe de l'élève dans cette évaluation (travail de groupe), s'il en a une
+export function teamOf(ev: Evaluation, studentId: string): Team | undefined {
+  for (const t of Object.values(ev.teams ?? {})) {
+    const team = t.teams.find((x) => x.studentIds.includes(studentId));
+    if (team) return team;
+  }
+}
+
+const sameCorrection = (a: Result, b: Result) => JSON.stringify(a.levels) === JSON.stringify(b.levels) && (a.appreciation ?? '') === (b.appreciation ?? '');
+
+// Recopie la correction (niveaux et appréciation) d'un élève sur un camarade ; son « absent » reste le sien
+async function copyCorrection(ev: Evaluation, from: Result, studentId: string) {
+  const old = (await db.results.get(`${ev.id}|${studentId}`)) ?? emptyResult(ev, studentId);
+  if (sameCorrection(old, from)) return;
+  const next: Result = { ...old, levels: { ...from.levels }, appreciation: from.appreciation, updatedAt: Date.now() };
+  await db.results.put(next);
+  await syncShare(ev, next);
+}
+
 export async function saveResult(ev: Evaluation, r: Result) {
+  const prev = await db.results.get(r.id);
   const next = { ...r, updatedAt: Date.now() };
   await db.results.put(next);
   await syncShare(ev, next);
+  // Travail de groupe : une correction modifiée vaut pour toute l'équipe (pas un simple changement « absent »)
+  const team = teamOf(ev, r.studentId);
+  if (team && (!prev || !sameCorrection(prev, next))) for (const id of team.studentIds) if (id !== r.studentId) await copyCorrection(ev, next, id);
+}
+
+// Nouvelles équipes d'une classe pour cette évaluation : un élève qui rejoint une équipe déjà corrigée reçoit sa correction ;
+// les notes déjà données restent attachées aux élèves.
+export async function saveTeams(ev: Evaluation, groupId: string, value: { name: string; teams: Team[] } | null) {
+  const before = ev.teams?.[groupId]?.teams ?? [];
+  const teams = { ...(ev.teams ?? {}) };
+  if (value) teams[groupId] = value;
+  else delete teams[groupId];
+  const next = { ...ev, teams };
+  await db.evaluations.put(next);
+  if (!value) return;
+  const results = new Map((await db.results.where('evaluationId').equals(ev.id).toArray()).map((r) => [r.studentId, r]));
+  for (const t of value.teams) {
+    const old = before.find((b) => b.id === t.id)?.studentIds ?? [];
+    const ref = t.studentIds.map((id) => results.get(id)).find((r) => r && old.includes(r.studentId) && Object.values(r.levels).some((l) => l !== null && l !== undefined));
+    if (!ref) continue;
+    for (const id of t.studentIds) if (!old.includes(id)) await copyCorrection(next, ref, id);
+  }
 }
 
 export function emptyResult(ev: Evaluation, studentId: string): Result {

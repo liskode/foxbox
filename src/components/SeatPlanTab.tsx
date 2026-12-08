@@ -10,6 +10,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, byName, groupStudents, uid, type Group, type Student, shortName } from '../lib/db';
 import { useAuth } from '../lib/auth';
+import { TeamLists } from './TeamsEditor';
 import { autoPlace, loadRooms, savePlans, seatKey, timetableRooms, type Room, type SeatPlan } from '../lib/rooms';
 import { Avatar } from './Avatar';
 import { FlagBadges, useAllFlags } from './StudentNote';
@@ -542,6 +543,8 @@ export function SeatPlanTab({ group }: { group: Group }) {
           </div>
         </div>
       )}
+
+      <TeamLists group={group} students={allStudents} rooms={rooms} />
 
       {plan &&
         room &&

@@ -61,6 +61,26 @@ const shuffle = <T,>(a: T[]) => {
   return x;
 };
 
+// Tables de la salle : places voisines (côte à côte ou l'une derrière l'autre), dans l'ordre de lecture
+export function roomTables(room: Room): string[][] {
+  const left = new Set(room.seats);
+  const out: string[][] = [];
+  for (const start of orderedSeats(room)) {
+    if (!left.has(start)) continue;
+    const table: string[] = [];
+    const todo = [start];
+    left.delete(start);
+    while (todo.length) {
+      const k = todo.pop()!;
+      table.push(k);
+      const [r, c] = k.split('-').map(Number);
+      for (const n of [seatKey(r - 1, c), seatKey(r + 1, c), seatKey(r, c - 1), seatKey(r, c + 1)]) if (left.has(n)) (left.delete(n), todo.push(n));
+    }
+    out.push(table);
+  }
+  return out;
+}
+
 // Places dans l'ordre de lecture (du tableau vers le fond, de gauche à droite)
 export const orderedSeats = (room: Room) =>
   [...room.seats].sort((a, b) => {

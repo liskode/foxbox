@@ -1,8 +1,10 @@
 // Évaluation : correction copie par copie, au clavier.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { type Evaluation } from '../../../lib/db';
-import { LEVELS, LEVEL_KEYS, emptyResult, faceOf, levelColor, saveResult, score } from '../../../lib/grading';
+import { type Evaluation, type Team } from '../../../lib/db';
+import { LEVELS, LEVEL_KEYS, emptyResult, faceOf, levelColor, saveResult, saveTeams, score } from '../../../lib/grading';
+import { EvalTeams } from './Teams';
+import { teamColor } from '../../../components/TeamsEditor';
 import { FEELINGS, FoxFace, LevelFace } from '../../../components/Faces';
 import { selfScore, useSelfCheck } from '../../../components/SelfCheck';
 import { Avatar } from '../../../components/Avatar';
@@ -23,6 +25,28 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
   const sid = params.get('eleve') ?? (list.find((x) => x.groupId === params.get('classe')) ?? list[0])?.student.id;
   const idx = list.findIndex((x) => x.student.id === sid);
   const cur = list[idx];
+  // Travail de groupe : une copie par équipe (les élèves sans équipe restent corrigés un par un)
+  type Entry = (typeof list)[number];
+  const units = useMemo(() => {
+    const out: { key: string; team?: Team; color?: string; members: Entry[] }[] = [];
+    for (const gid of ev.groupIds) {
+      const mine = list.filter((x) => x.groupId === gid);
+      const teams = ev.teams?.[gid]?.teams ?? [];
+      const used = new Set<string>();
+      teams.forEach((t, i) => {
+        const members = mine.filter((x) => t.studentIds.includes(x.student.id));
+        members.forEach((m) => used.add(m.student.id));
+        if (members.length) out.push({ key: t.id, team: t, color: teamColor(i), members });
+      });
+      for (const x of mine) if (!used.has(x.student.id)) out.push({ key: x.student.id, members: [x] });
+    }
+    return out;
+  }, [list, ev.teams, ev.groupIds]);
+  const teamMode = units.some((u) => u.team);
+  const uIdx = units.findIndex((u) => u.members.some((m) => m.student.id === sid));
+  const unit = units[uIdx];
+  // Copie d'une équipe : celle du premier élève présent
+  const repOf = (u: (typeof units)[number]) => (u.members.find((m) => !results.get(m.student.id)?.absent) ?? u.members[0]).student.id;
   const r = (cur && results.get(cur.student.id)) || (cur ? emptyResult(ev, cur.student.id) : undefined);
   const [focus, setFocus] = useState(0);
   const { session } = useAuth();
@@ -59,12 +83,20 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
   }, [focus]);
 
   const goStudent = (d: number) => {
-    const n = list[idx + d];
-    if (n) setParams({ onglet: 'copies', eleve: n.student.id }, { replace: true });
+    const n = units[uIdx + d];
+    if (n) setParams({ onglet: 'copies', eleve: repOf(n) }, { replace: true });
   };
-  const setLevel = async (i: number, level: number | null) => {
-    if (!r || !ev.criteria[i]) return;
-    await saveResult(ev, { ...r, absent: false, levels: { ...r.levels, [ev.criteria[i].id]: level } });
+  // Saisies l'une après l'autre, chacune repartant de la copie enregistrée : une frappe rapide n'efface pas la précédente
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const setLevel = (i: number, level: number | null) => {
+    const c = ev.criteria[i];
+    if (!r || !c) return chain.current;
+    const base = r;
+    chain.current = chain.current.then(async () => {
+      const fresh = (await db.results.get(base.id)) ?? base;
+      await saveResult(ev, { ...fresh, absent: false, levels: { ...fresh.levels, [c.id]: level } });
+    });
+    return chain.current;
   };
 
   useEffect(() => {
@@ -72,7 +104,7 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
       if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey || !r) return;
       if (e.key in LEVEL_KEYS) {
         e.preventDefault();
-        await setLevel(focus, LEVEL_KEYS[e.key]);
+        setLevel(focus, LEVEL_KEYS[e.key]);
         setFocus((f) => Math.min(ev.criteria.length - 1, f + 1)); // question suivante
       } else if (e.key === '0' || e.key === ',' || e.key === '.') {
         e.preventDefault();
@@ -86,7 +118,7 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
       } else if (e.key === 'ArrowRight') goStudent(1);
       else if (e.key === 'ArrowLeft') goStudent(-1);
       else if (e.key === 'Backspace' || e.key === 'Delete') setLevel(focus, null);
-      else if (e.key.toLowerCase() === 'a') saveResult(ev, { ...r, absent: !r.absent });
+      else if (e.key.toLowerCase() === 'a' && !unit?.team) saveResult(ev, { ...r, absent: !r.absent });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -96,7 +128,10 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
   if (!ev.criteria.length) return <div className="notice">Saisissez d'abord les critères dans l'onglet Barème.</div>;
   if (!cur || !r) return <div className="muted">Aucun élève dans ces classes.</div>;
 
+  const shownUnits = q.trim() ? units.filter((u) => u.members.some((m) => shown.includes(m))) : units;
   return (
+    <div className="stack">
+    <EvalTeams ev={ev} results={results} />
     <div className="stack-phone" style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 250px) 1fr', gap: 16, alignItems: 'start' }}>
       {/* Téléphone : choix de l'élève dans un menu, avec copie précédente / suivante */}
       <input
@@ -111,24 +146,35 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
         }}
       />
       <div className="show-phone row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-        <button className="btn" onClick={() => goStudent(-1)} disabled={idx === 0} aria-label="Copie précédente">
+        <button className="btn" onClick={() => goStudent(-1)} disabled={uIdx === 0} aria-label="Copie précédente">
           <Icon name="arrowLeft" />
         </button>
         <label className="tab-select" style={{ margin: 0, flex: 1 }}>
           <select value={sid ?? ''} onChange={(e) => setParams({ onglet: 'copies', eleve: e.target.value }, { replace: true })}>
-            {(shown.some((x) => x.student.id === sid) ? shown : list).map(({ student }) => {
-              const rr = results.get(student.id);
-              return (
-                <option key={student.id} value={student.id}>
-                  {student.lastName} {student.firstName}
-                  {rr?.absent ? ' · ABS' : score(ev, rr) ? ' ✓' : ''}
-                </option>
-              );
-            })}
+            {teamMode
+              ? units.map((u) => {
+                  const id = u.members.some((m) => m.student.id === sid) ? sid! : repOf(u);
+                  const rr = results.get(id);
+                  return (
+                    <option key={u.key} value={id}>
+                      {u.team ? `${u.team.name} : ${u.members.map((m) => m.student.firstName).join(', ')}` : `${u.members[0].student.lastName} ${u.members[0].student.firstName}`}
+                      {rr?.absent ? ' · ABS' : score(ev, rr) ? ' ✓' : ''}
+                    </option>
+                  );
+                })
+              : (shown.some((x) => x.student.id === sid) ? shown : list).map(({ student }) => {
+                  const rr = results.get(student.id);
+                  return (
+                    <option key={student.id} value={student.id}>
+                      {student.lastName} {student.firstName}
+                      {rr?.absent ? ' · ABS' : score(ev, rr) ? ' ✓' : ''}
+                    </option>
+                  );
+                })}
           </select>
           <Icon name="chevronDown" size={18} />
         </label>
-        <button className="btn" onClick={() => goStudent(1)} disabled={idx === list.length - 1} aria-label="Copie suivante">
+        <button className="btn" onClick={() => goStudent(1)} disabled={uIdx === units.length - 1} aria-label="Copie suivante">
           <Icon name="arrowRight" />
         </button>
       </div>
@@ -145,7 +191,42 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
           style={{ position: 'sticky', top: 0, zIndex: 1, marginBottom: 6 }}
         />
         {q.trim() && !shown.length && <span className="small muted">Aucun élève trouvé.</span>}
-        {shown.map(({ student, former }) => {
+        {shownUnits.filter((u) => u.team).map((u) => {
+          const on = u.key === unit?.key;
+          const rr = results.get(repOf(u));
+          return (
+            <button
+              key={u.key}
+              onClick={() => setParams({ onglet: 'copies', eleve: repOf(u) }, { replace: true })}
+              className="stack"
+              style={{
+                gap: 2,
+                border: 'none',
+                borderLeft: `4px solid ${u.color}`,
+                background: on ? 'var(--matiere)' : 'transparent',
+                borderRadius: 10,
+                padding: '4px 6px',
+                cursor: 'pointer',
+                font: 'inherit',
+                textAlign: 'left',
+              }}
+            >
+              <span className="spread" style={{ flexWrap: 'nowrap', fontSize: '0.85rem', fontWeight: 800 }}>
+                {u.team!.name}
+                <span style={{ fontSize: '0.8rem' }}>{score(ev, rr) ? <Icon name="check" size={14} /> : ''}</span>
+              </span>
+              <span className="row" style={{ gap: 2 }}>
+                {u.members.map((m) => (
+                  <span key={m.student.id} title={`${m.student.firstName} ${m.student.lastName}`} style={{ opacity: results.get(m.student.id)?.absent ? 0.35 : 1 }}>
+                    <Avatar student={m.student} size={22} />
+                  </span>
+                ))}
+              </span>
+            </button>
+          );
+        })}
+        {teamMode && shownUnits.some((u) => !u.team) && <b className="small muted" style={{ marginTop: 6 }}>Sans équipe</b>}
+        {shownUnits.filter((u) => !u.team).map((u) => u.members[0]).map(({ student, former }) => {
           const rr = results.get(student.id);
           const done = rr?.absent || score(ev, rr);
           return (
@@ -184,6 +265,66 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
         {/* En-tête : élève, note et compétences à gauche ; appréciation générale à droite */}
         <div className="panel stack-phone" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(260px, 38%)', gap: 20, alignItems: 'stretch' }}>
           <div className="stack" style={{ gap: 12 }}>
+            {unit?.team ? (
+              <div className="stack" style={{ gap: 6 }}>
+                <h2 style={{ margin: 0 }}>
+                  {unit.team.name} <GroupChip id={cur.groupId} />
+                </h2>
+                <div className="small muted">
+                  {unit.members.length > 1 ? `Correction commune, recopiée aux ${unit.members.length} élèves de l'équipe` : 'Équipe d’un seul élève'} · copie {uIdx + 1}/{units.length} · ← → copie précédente / suivante
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  {unit.members.map((m) => {
+                    const mr = results.get(m.student.id) ?? emptyResult(ev, m.student.id);
+                    const on = m.student.id === sid;
+                    return (
+                      <span
+                        key={m.student.id}
+                        className="row"
+                        style={{ gap: 4, flexWrap: 'nowrap', padding: '2px 6px 2px 2px', borderRadius: 999, border: on ? '2px solid var(--ink)' : '1.5px solid var(--muted-line)' }}
+                      >
+                        <button
+                          className="row"
+                          onClick={() => setParams({ onglet: 'copies', eleve: m.student.id }, { replace: true })}
+                          title="Voir l'autocorrection et l'appréciation vocale de cet élève"
+                          style={{ gap: 4, border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit', fontWeight: 700, flexWrap: 'nowrap' }}
+                        >
+                          <Avatar student={m.student} size={30} zoom />
+                          <span style={{ textDecoration: mr.absent ? 'line-through' : 'none' }}>{m.student.firstName}</span>
+                          <CurFlags id={m.student.id} />
+                        </button>
+                        <button
+                          className={'btn small' + (mr.absent ? ' danger' : ' ghost')}
+                          style={{ padding: '0 6px' }}
+                          onClick={() => saveResult(ev, { ...mr, absent: !mr.absent })}
+                          title={mr.absent ? 'Absent : cliquer pour annuler' : 'Noter absent'}
+                        >
+                          {mr.absent ? 'Absent' : 'Abs.'}
+                        </button>
+                        <button
+                          className="btn small ghost"
+                          style={{ padding: '0 6px' }}
+                          title="Corriger cet élève à part : il garde la note actuelle, la correction de l'équipe ne le modifie plus"
+                          onClick={() => {
+                            const snap = ev.teams![m.groupId];
+                            saveTeams(ev, m.groupId, { ...snap, teams: snap.teams.map((t) => ({ ...t, studentIds: t.studentIds.filter((x) => x !== m.student.id) })) });
+                            setParams({ onglet: 'copies', eleve: m.student.id }, { replace: true });
+                          }}
+                        >
+                          À part
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+                <div className="row">
+                  <div style={{ fontSize: '1.4rem' }}>
+                    <NoteBadge ev={ev} r={r} />
+                  </div>
+                  <CompetenceBadges ev={ev} r={r} />
+                </div>
+              </div>
+            ) : (<>
             <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
               <Link to={`/prof/eleves/${cur.student.id}`} title="Ouvrir la fiche de l'élève">
                 <Avatar student={cur.student} size={70} zoom />
@@ -193,7 +334,7 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
                   {cur.student.firstName} {cur.student.lastName} <GroupChip id={cur.groupId} /> <CurFlags id={cur.student.id} />
                 </h2>
                 <div className="small muted">
-                  Copie {idx + 1}/{list.length} · ← → copie précédente / suivante
+                  Copie {uIdx + 1}/{units.length} · ← → copie précédente / suivante
                 </div>
               </div>
             </div>
@@ -207,6 +348,7 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
               </button>
               <NoteButton student={cur.student} />
             </div>
+            </>)}
           </div>
           <div className="stack" style={{ gap: 4 }}>
             <b className="small">Appréciation générale</b>
@@ -348,6 +490,7 @@ export function CopiesTab({ ev }: { ev: Evaluation }) {
           <span className="small muted">L’élève l’écoute dans son espace (onglet Évaluations) quand la copie est rendue, et peut répondre par écrit ou par un vocal.</span>
         </div>
       </div>
+    </div>
     </div>
   );
 }

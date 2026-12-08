@@ -127,6 +127,7 @@ const SECTIONS: { title: string; text: string; details: string[] }[] = [
       'appréciations',
       'appréciation vocale de chaque copie, réécoutée avant envoi (« Recommencer » possible) : l’élève l’écoute dans son espace, on voit s’il l’a écoutée (date et heure), il peut répondre par écrit ou par un vocal ; nouvelles réponses signalées dans la liste des copies',
       'recherche d’un élève par son prénom dans la liste des copies (Entrée ouvre sa copie)',
+      'correction par groupe (travail de groupe, TP) : on choisit une liste d’équipes ou les tables d’un plan, et l’on corrige une copie par équipe ; la correction est recopiée à chaque élève, et toute modification vaut pour toute l’équipe ; équipes modifiables pour cette évaluation seulement (absent, changement de groupe pendant la séance) ; « À part » pour corriger un élève seul ; les notes restent celles de chaque élève si les listes de la classe changent ensuite',
       'visibilité pour l’élève (note, appréciation, détail, histogramme)',
       'copie des notes pour Pronote et export CSV',
       'notation en 4 niveaux (touches 1 2 3 4 = 0, 40, 80, 100 %) ou saisie libre',
@@ -259,6 +260,7 @@ const SECTIONS: { title: string; text: string; details: string[] }[] = [
       'impression A4 portrait',
       'appel : un clic grise l’élève absent, sur le plan ou dans la liste des élèves non placés',
       'commentaire facultatif pour chaque absent (motif, justificatif…) dans le cadre Appel, repris sur sa fiche',
+      'groupes de travail (TP, projets…) sous le plan : plusieurs listes d’équipes par classe, vides ou créées depuis un plan (une équipe par table), modifiables au clic (un élève, puis son équipe) ; un élève peut être dans plusieurs listes',
     ],
   },
   {

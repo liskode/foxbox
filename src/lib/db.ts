@@ -66,6 +66,7 @@ export interface Group {
   color?: string; // couleur de repérage (celle de son niveau)
   seatPlans?: import('./rooms').SeatPlan[]; // plans de classe
   subgroups?: Subgroup[]; // demi-groupes, îlots… (un élève est dans un seul sous-groupe)
+  teamLists?: TeamList[]; // groupes de travail (TP, projets…) : plusieurs listes possibles, un élève peut être dans plusieurs listes
   // Soutien scolaire : un « groupe de soutien » (un élève seul, ou 2-3 élèves) suivi dans une ou plusieurs matières
   kind?: 'soutien';
   tracks?: Track[]; // matières suivies et niveau de chacune
@@ -102,6 +103,18 @@ export interface Subgroup {
   name: string;
   color: string;
   studentIds: string[];
+}
+// Groupes de travail : une liste (« TP 3 », « Projet fusée ») découpe la classe en équipes
+export interface Team {
+  id: string;
+  name: string;
+  studentIds: string[];
+}
+export interface TeamList {
+  id: string;
+  name: string;
+  teams: Team[];
+  createdAt: number;
 }
 // Couleurs des sous-groupes (cerclage des photos)
 export const SUBGROUP_COLORS = ['#e05a4f', '#3b82f6', '#16a34a', '#f59e0b', '#9333ea', '#0891b2', '#db2777', '#65a30d'];
@@ -399,6 +412,9 @@ export interface Evaluation {
   unitId?: string; // séance d'évaluation de la Progression (les variantes partagent la même séance)
   seqId?: string; // modèle : séquence où placer l'évaluation créée quand on lui coche une classe
   documents?: { mediaId: string; name: string; size: number }[]; // PDF : sujet, corrigé… (professeur)
+  // Travail de groupe : équipes figées pour cette évaluation, par classe (copie de la liste choisie, modifiable ici seulement).
+  // Une correction saisie pour un élève est recopiée à toute son équipe.
+  teams?: Record<string, { name: string; teams: Team[] }>;
   createdAt: number;
 }
 export interface Result {
