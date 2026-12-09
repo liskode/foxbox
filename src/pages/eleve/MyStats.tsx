@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../../lib/auth';
 import { db, isTutoring } from '../../lib/db';
 import { MyEvaluations } from '../../components/MyEvaluations';
+import { MyEvolution } from '../../components/MyEvolution';
 import { AssessmentsPanel } from '../../components/Assessments';
 
 export function MyStats() {
@@ -29,6 +30,7 @@ export function MyStats() {
       {fromClass > 0 && (
         <>
           {tutored && <h2 style={{ margin: '8px 0 0' }}>Corrigées en classe</h2>}
+          <MyEvolution studentId={session!.id} />
           <MyEvaluations studentId={session!.id} />
         </>
       )}

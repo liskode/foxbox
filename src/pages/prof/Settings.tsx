@@ -11,6 +11,7 @@ import { usePhoto } from '../../components/Avatar';
 import { Groups } from './Groups';
 import { DEFAULT_ORIGINS, loadOrigins, type Origin } from '../../lib/cardCodes';
 import { Icon } from '../../components/Icon';
+import { PeriodsPanel } from '../../components/PeriodsPanel';
 import { DemoSettings } from '../../components/DemoSettings';
 import { GradeColorsEditor } from '../../components/GradeColorsEditor';
 import { usePfAdmin } from '../../lib/physifoxAdmin';
@@ -40,6 +41,7 @@ export function Settings() {
           </Link>
         ))}
       </div>
+      <PeriodsPanel />
       <ModulesPanel />
       <OriginsPanel />
       <GradeColorsEditor />

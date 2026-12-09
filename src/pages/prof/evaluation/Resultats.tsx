@@ -6,6 +6,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Evaluation, shortName } from '../../../lib/db';
 import { FAIL_LEVEL, maxPoints, resetCardsForFailures, score, stats, dateFor, pronoteColumn } from '../../../lib/grading';
 import { frDate } from '../../../lib/dates';
+import { useAuth } from '../../../lib/auth';
+import { classEvolution, fmt20, KIND_LABELS, periodOf } from '../../../lib/averages';
+import { loadClassData, loadPeriods } from '../../../lib/evolution';
 import { Avatar } from '../../../components/Avatar';
 
 import { useResults, NoteBadge, CompetenceBadges, ClassCompetences } from './shared';
@@ -17,6 +20,20 @@ export function ResultatsTab({ ev }: { ev: Evaluation }) {
   const groups = useLiveQuery(() => db.groups.bulkGet(ev.groupIds), [ev.groupIds.join()], []);
   const [msg, setMsg] = useState('');
   const linked = ev.criteria.some((c) => c.cardIds?.length);
+  // Moyennes de la période de l'évaluation (même calcul que l'onglet Évolution et l'espace élève)
+  const { session } = useAuth();
+  const periodMeans = useLiveQuery(async () => {
+    const { periods } = await loadPeriods(session!.id);
+    const out = new Map<string, { name: string; classMean: number | null; students: Map<string, number | null> }>();
+    for (const gid of ev.groupIds) {
+      const p = periodOf(periods, dateFor(ev, gid));
+      if (!p) continue;
+      const { evals, notes } = await loadClassData(gid);
+      const st = classEvolution(evals, notes, [p]).periodStats[0];
+      out.set(gid, { name: p.name, classMean: st.classMean, students: new Map([...st.students].map(([id, a]) => [id, a.mean])) });
+    }
+    return out;
+  }, [ev, results, session?.id]);
 
   const byGroup = useMemo(
     () =>
@@ -87,6 +104,7 @@ export function ResultatsTab({ ev }: { ev: Evaluation }) {
         const bins = [0, 0, 0, 0, 0]; // 0-4, 4-8, 8-12, 12-16, 16-20
         notes.forEach((n) => bins[Math.min(4, Math.floor(n / 4))]++);
         const maxBin = Math.max(1, ...bins);
+        const pm = periodMeans?.get(gid);
         return (
           <div key={gid} className="panel stack">
             <div className="spread">
@@ -117,6 +135,17 @@ export function ResultatsTab({ ev }: { ev: Evaluation }) {
                   <div className="small muted">
                     écart type {stat.sd} · min {stat.min} · max {stat.max} · {stat.n} copie(s) · {absents} absent(s) ·{' '}
                     {members.length - stat.n - absents} non corrigée(s)
+                  </div>
+                )}
+                {pm && (
+                  <div className="small" style={{ marginTop: 4 }}>
+                    Moyenne de la classe sur {pm.name} : <b>{fmt20(pm.classMean)}</b>
+                    {((ev.coef ?? 1) !== 1 || (ev.kind ?? 'normale') !== 'normale') && (
+                      <span className="muted">
+                        {' '}
+                        · cette évaluation : coef {String(ev.coef ?? 1).replace('.', ',')}, {KIND_LABELS[ev.kind ?? 'normale'].toLowerCase()}
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
@@ -211,6 +240,11 @@ export function ResultatsTab({ ev }: { ev: Evaluation }) {
                         <td className="small muted" style={{ maxWidth: 360 }}>
                           {r?.appreciation}
                         </td>
+                        {pm && (
+                          <td className="small" style={{ whiteSpace: 'nowrap' }} title={`Moyenne pondérée de l'élève sur ${pm.name}`}>
+                            {pm.name} : <b>{fmt20(pm.students.get(student.id))}</b>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

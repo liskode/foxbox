@@ -4,7 +4,9 @@ import { toast } from '../../../components/Toast';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, isClass, uid, SUBJECTS, type Criterion, type Evaluation, type Unit, shortName } from '../../../lib/db';
+import { db, isClass, uid, SUBJECTS, type Criterion, type EvalKind, type Evaluation, type Unit, shortName } from '../../../lib/db';
+import { KIND_LABELS } from '../../../lib/averages';
+import { KindHelp } from '../../../components/KindHelp';
 import {
   duplicate,
   maxPoints,
@@ -25,6 +27,34 @@ import { Icon } from '../../../components/Icon';
 import { LazyInput } from '../../../components/LazyInput';
 
 // ---------------------------------------------------------------- Barème
+// Coefficient : nombre strictement positif, virgule ou point (0,5 ; 1,5…)
+function CoefField({ value, onSave }: { value: number; onSave: (v: number) => void }) {
+  const [v, setV] = useState(String(value).replace('.', ','));
+  const [focus, setFocus] = useState(false);
+  const shown = focus ? v : String(value).replace('.', ',');
+  const parsed = Number(v.trim().replace(',', '.'));
+  const bad = !(parsed > 0) || !Number.isFinite(parsed);
+  return (
+    <label className="field" style={{ width: 110 }}>
+      Coefficient
+      <input
+        inputMode="decimal"
+        value={shown}
+        style={focus && bad ? { borderColor: 'var(--bad)' } : undefined}
+        title="Nombre strictement positif : 1, 2, 0,5, 1,5…"
+        onFocus={() => (setV(String(value).replace('.', ',')), setFocus(true))}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        onBlur={() => {
+          setFocus(false);
+          if (!bad && parsed !== value) onSave(Math.round(parsed * 100) / 100);
+          else if (bad) toast('Coefficient : un nombre strictement positif (1, 2, 0,5…)');
+        }}
+      />
+    </label>
+  );
+}
+
 function CardLink({ c, onChange }: { c: Criterion; onChange: (ids: string[]) => void }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set(c.cardIds ?? []));
@@ -211,6 +241,19 @@ export function BaremeTab({ ev, update }: { ev: Evaluation; update: (p: Partial<
               ))}
             </select>
           </label>
+          <CoefField value={ev.coef ?? 1} onSave={(coef) => update({ coef })} />
+          <div className="field">
+            <span className="row" style={{ gap: 2, flexWrap: 'nowrap' }}>
+              Type <KindHelp />
+            </span>
+            <select value={ev.kind ?? 'normale'} onChange={(e) => update({ kind: e.target.value as EvalKind })} aria-label="Type de notation" style={{ minWidth: 130 }}>
+              {(Object.keys(KIND_LABELS) as EvalKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         {ev.template && (
           <div className="stack" style={{ gap: 6 }}>

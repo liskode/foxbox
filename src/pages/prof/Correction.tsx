@@ -1,5 +1,7 @@
 // Évaluations : une colonne par niveau, état de chaque classe (à venir / à corriger / corrigée), modèles.
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { TabBar } from '../../components/TabBar';
+import { EvolutionTab } from './evaluation/Evolution';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isClass, SUBJECTS, type Evaluation, type Group } from '../../lib/db';
 import { newEvaluation, score, stats, levelOfEval } from '../../lib/grading';
@@ -78,6 +80,8 @@ function EvalCard({ ev, pills }: { ev: Evaluation; pills: Pill[] }) {
       </div>
       <div className="small muted" style={{ fontWeight: 600 }}>
         {ev.criteria.length} critère(s)
+        {(ev.coef ?? 1) !== 1 && <> · coef {String(ev.coef).replace('.', ',')}</>}
+        {ev.kind && ev.kind !== 'normale' && <> · {ev.kind}</>}
         {ev.documents?.length ? <> · <Icon name="file" size={13} />{ev.documents.length}</> : ''}
       </div>
       <div className="row" style={{ gap: 4, marginTop: 4 }}>
@@ -93,6 +97,32 @@ function EvalCard({ ev, pills }: { ev: Evaluation; pills: Pill[] }) {
 }
 
 export function Correction() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('onglet') === 'evolution' ? 'evolution' : 'liste';
+  const bar = (
+    <TabBar
+      tabs={[
+        ['liste', 'Évaluations'],
+        ['evolution', 'Évolution'],
+      ] as const}
+      current={tab}
+      onChange={(k) => setParams(k === 'liste' ? {} : { onglet: k }, { replace: true })}
+    />
+  );
+  if (tab === 'evolution')
+    return (
+      <div className="page stack">
+        <div className="spread">
+          <h1 className="title" style={{ margin: 0 }}>Évaluations</h1>
+          {bar}
+        </div>
+        <EvolutionTab />
+      </div>
+    );
+  return <EvalList bar={bar} />;
+}
+
+function EvalList({ bar }: { bar: React.ReactNode }) {
   const nav = useNavigate();
   const evs = useLiveQuery(() => db.evaluations.toArray(), [], []);
   const groups = useGroups();
@@ -115,9 +145,12 @@ export function Correction() {
     <div className="page wide stack">
       <div className="spread">
         <h1 className="title" style={{ margin: 0 }}>Évaluations</h1>
-        <Link to="/prof/competences" className="btn">
-          <Icon name="target" size={16} /> Compétences
-        </Link>
+        <div className="row">
+          {bar}
+          <Link to="/prof/competences" className="btn">
+            <Icon name="target" size={16} /> Compétences
+          </Link>
+        </div>
 
       </div>
       <div style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(220px, 320px)', gap: 14, alignItems: 'start', overflowX: 'auto', paddingBottom: 8 }}>

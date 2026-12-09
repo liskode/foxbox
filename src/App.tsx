@@ -17,6 +17,7 @@ import { DialogHost, confirmBox } from './components/Dialog';
 import { ToastHost } from './components/Toast';
 import { Icon } from './components/Icon';
 import { isDemo } from './lib/demoMode';
+import { startStatsPublisher } from './lib/evolution';
 import { usePfAdmin } from './lib/physifoxAdmin';
 
 // Pages chargées à la demande : un élève ne télécharge pas la partie professeur (ni les outils d'import)
@@ -263,6 +264,8 @@ function Shell({ role, children }: { role: 'prof' | 'eleve' | 'parent'; children
   useEffect(() => {
     // Reprend la lecture des images interrompue (fermeture de l'onglet…)
     if (session?.role === 'prof') runOcr();
+    // Agrégats de classe (moyennes, effectifs par tranche) publiés pour le graphique « Évolution » des élèves
+    if (session?.role === 'prof') startStatsPublisher(session.id);
   }, [session]);
   if (!ready) return <Loader />;
   if (!session) return <Navigate to="/" replace />;

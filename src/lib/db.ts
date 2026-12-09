@@ -415,7 +415,39 @@ export interface Evaluation {
   // Travail de groupe : équipes figées pour cette évaluation, par classe (copie de la liste choisie, modifiable ici seulement).
   // Une correction saisie pour un élève est recopiée à toute son équipe.
   teams?: Record<string, { name: string; teams: Team[] }>;
+  coef?: number; // coefficient dans les moyennes (1 par défaut ; décimaux acceptés)
+  kind?: EvalKind; // normale (par défaut), bonus ou formative
   createdAt: number;
+}
+// Type de notation : normale (compte toujours), bonus (compte seulement si elle améliore la moyenne), formative (jamais comptée)
+export type EvalKind = 'normale' | 'bonus' | 'formative';
+// Découpage de l'année (Réglages) : semestres, trimestres… Un seul découpage pour l'établissement.
+export interface Period {
+  id: string;
+  ownerId?: string;
+  name: string; // S1, T2…
+  start: string; // AAAA-MM-JJ (inclus)
+  end: string; // AAAA-MM-JJ (inclus)
+}
+// Agrégats d'une classe, seuls visibles par les élèves (jamais les notes des autres) :
+// - kind 'eval' : une évaluation (moyenne, effectifs par tranche de 4 points, coefficient, type) ;
+// - kind 'period' : moyenne de la classe sur une période.
+export interface ClassStat {
+  id: string; // eval|évaluation|classe ou period|période|classe
+  groupId: string;
+  kind: 'eval' | 'period';
+  evaluationId?: string;
+  periodId?: string;
+  name: string; // nom de l'évaluation ou de la période
+  date?: string; // évaluation : date dans cette classe
+  start?: string; // période
+  end?: string;
+  coef?: number;
+  evalKind?: EvalKind;
+  mean: number | null;
+  n: number; // copies notées
+  bins?: number[]; // effectifs 0–4, 4–8, 8–12, 12–16, 16–20
+  updatedAt: number;
 }
 export interface Result {
   id: string; // evaluationId|studentId
@@ -721,6 +753,8 @@ class FoxBoxDB extends Dexie {
   pfMessages!: Table<PfMessage, string>;
   meetings!: Table<Meeting, string>;
   meetingBookings!: Table<MeetingBooking, string>;
+  periods!: Table<Period, string>;
+  classStats!: Table<ClassStat, string>;
 
   constructor() {
     super(ONLINE ? 'foxbox-online' : 'foxbox-v2');
@@ -779,6 +813,7 @@ class FoxBoxDB extends Dexie {
     });
     this.version(14).stores({ selfChecks: 'id, evaluationId, studentId' });
     this.version(15).stores({ meetings: 'id, teacherId', meetingBookings: 'id, meetingId, studentId' });
+    this.version(16).stores({ periods: 'id', classStats: 'id, groupId' });
   }
 }
 

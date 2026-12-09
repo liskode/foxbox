@@ -22,15 +22,32 @@ export function useAllStudents() {
   }, []);
 }
 
-export function StudentSearch({ autoFocus = false, max = 8 }: { autoFocus?: boolean; max?: number }) {
-  const data = useAllStudents();
+// onPick : choisir l'élève (sinon on ouvre sa fiche) ; groupId : chercher seulement dans cette classe
+export function StudentSearch({
+  autoFocus = false,
+  max = 8,
+  onPick,
+  groupId,
+}: {
+  autoFocus?: boolean;
+  max?: number;
+  onPick?: (s: Student, g: Group) => void;
+  groupId?: string;
+}) {
+  const all = useAllStudents();
+  const members = useLiveQuery(async () => (groupId ? new Set((await db.memberships.where('groupId').equals(groupId).toArray()).map((m) => m.studentId)) : null), [groupId]);
+  const data = all && { ...all, students: members ? all.students.filter((x) => members.has(x.student.id)) : all.students };
   const [q, setQ] = useState('');
   const nav = useNavigate();
   const words = norm(q).split(/\s+/).filter(Boolean);
   const hits = words.length
     ? (data?.students ?? []).filter(({ student: s }) => words.every((w) => norm(`${s.firstName} ${s.lastName}`).includes(w))).slice(0, max)
     : [];
-  const open = (id: string, gid: string) => nav(`/prof/eleves/${id}?classe=${gid}`);
+  const open = (id: string, gid: string) => {
+    const hit = data?.students.find((x) => x.student.id === id);
+    if (onPick && hit) return onPick(hit.student, hit.group), setQ('');
+    nav(`/prof/eleves/${id}?classe=${gid}`);
+  };
 
   return (
     <div className="stack" style={{ gap: 6, position: 'relative' }}>
