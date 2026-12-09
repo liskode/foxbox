@@ -120,13 +120,19 @@ export interface EvalInfo {
 export interface EvalStat extends EvalInfo {
   mean: number | null;
   n: number;
-  bins: number[]; // 0–4, 4–8, 8–12, 12–16, 16–20
+  bins: number[]; // effectifs par tranche de BIN_WIDTH points, de 0 à 20 (20/20 compte dans la dernière tranche)
 }
 
-export const binOf = (note20: number) => Math.max(0, Math.min(4, Math.floor(note20 / 4)));
+// Largeur des tranches des pyramides (en points sur 20) : 1, 2 ou 4
+export const BIN_WIDTH = 2;
+export const binOf = (note20: number, width = BIN_WIDTH) => Math.max(0, Math.min(20 / width - 1, Math.floor(note20 / width)));
+export const binLabel = (i: number, count: number) => {
+  const w = 20 / count;
+  return `${String(i * w)}–${String((i + 1) * w)}`;
+};
 
 export function evalStat(e: EvalInfo, notes: number[]): EvalStat {
-  const bins = [0, 0, 0, 0, 0];
+  const bins: number[] = new Array(20 / BIN_WIDTH).fill(0);
   notes.forEach((n) => bins[binOf(n)]++);
   return { ...e, n: notes.length, bins, mean: notes.length ? notes.reduce((a, b) => a + b, 0) / notes.length : null };
 }

@@ -1,11 +1,11 @@
 // Graphique « Évolution » : notes sur 20 au fil des dates d'une période (ou de l'année).
-// - Classe : pour chaque évaluation, une petite pyramide grise (effectifs par tranche de 4 points) ; moyenne de la classe en pointillés gris.
+// - Classe : pour chaque évaluation, une petite pyramide grise (effectifs par tranche de points) ; moyenne de la classe en pointillés gris.
 // - Élève : un disque par note (surface proportionnelle au coefficient) relié par sa courbe ; sa moyenne en pointillés bleus.
 //   Bonus : contour pointillé ; bonus non compté : disque grisé ; formative : disque vide, pointillé, gris, hors de la courbe.
 // SVG fait main (aucune bibliothèque), redessiné à la largeur disponible (lisible sur téléphone).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EvalKind, Period } from '../lib/db';
-import { coefOf, fmt20, kindOf, KIND_LABELS, periodOf, weightedAverage, type EvalStat } from '../lib/averages';
+import { BIN_WIDTH, binLabel, coefOf, fmt20, kindOf, KIND_LABELS, periodOf, weightedAverage, type EvalStat } from '../lib/averages';
 import { frDate } from '../lib/dates';
 import { KindHelp } from './KindHelp';
 
@@ -48,7 +48,6 @@ const C = {
 
 const day = (iso: string) => Math.round(new Date(`${iso}T12:00:00`).getTime() / 86400000);
 const radius = (coef?: number) => Math.max(3.5, Math.min(14, 5.5 * Math.sqrt(coefOf({ coef }))));
-const BINS = ['0–4', '4–8', '8–12', '12–16', '16–20'];
 
 type Sel = { kind: 'eval' | 'point'; id: string } | null;
 
@@ -97,11 +96,10 @@ export function EvolutionChart({
   const x = (iso: string) => M.l + ((day(iso) - d0) / (d1 - d0)) * pw;
   const y = (v: number) => M.t + ((20 - v) / 20) * ph;
   const maxBin = Math.max(1, ...evs.flatMap((e) => e.bins));
-  // Largeur maximale d'une pyramide : 36 px, moins si deux évaluations sont proches (elles ne doivent pas se toucher)
+  // Largeur maximale d'une pyramide : 72 px (56 sur téléphone), moins si deux évaluations sont très proches
   const xs = [...new Set(evs.map((e) => x(e.date)))].sort((a, b) => a - b);
   const minGap = xs.slice(1).reduce((m, v, i) => Math.min(m, v - xs[i]), Infinity);
-  const barMax = Math.max(10, Math.min(phone ? 28 : 36, minGap * 0.8));
-  const bandH = ph / 5;
+  const barMax = Math.max(20, Math.min(phone ? 56 : 72, minGap * 1.6));
 
   // Mois (1er de chaque mois) ; un sur deux si la place manque
   const months: string[] = [];
@@ -145,7 +143,12 @@ export function EvolutionChart({
             <div>
               Moyenne de la classe : <b>{fmt20(e.mean)}</b> ({e.n} copie{e.n > 1 ? 's' : ''})
             </div>
-            <div className="muted">{e.bins.map((b, i) => `${BINS[i]} : ${b}`).join(' · ')}</div>
+            <div className="muted">
+              {e.bins
+                .map((b, i) => (b ? `${binLabel(i, e.bins.length)} : ${b}` : ''))
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
             {p && (
               <div>
                 Note de l'élève : <b>{fmt20(p.note20)}</b>
@@ -182,7 +185,7 @@ export function EvolutionChart({
     <div className="stack" style={{ gap: 8 }}>
       <div ref={wrap} style={{ position: 'relative', width: '100%' }} onMouseLeave={() => setSel(null)}>
         <svg width={width} height={H} role="img" aria-label="Évolution des notes sur 20" style={{ display: 'block', touchAction: 'manipulation' }} onClick={() => setSel(null)}>
-          {/* Quadrillage : une ligne par tranche de 4 points */}
+          {/* Quadrillage : une ligne tous les 4 points */}
           {[0, 4, 8, 12, 16, 20].map((v) => (
             <g key={v}>
               <line x1={M.l} x2={M.l + pw} y1={y(v)} y2={y(v)} stroke={C.grid} />
@@ -222,9 +225,10 @@ export function EvolutionChart({
                 <rect x={cx - barMax / 2 - 4} y={M.t} width={barMax + 8} height={ph} fill="transparent" />
                 {e.bins.map((b, i) => {
                   if (!b) return null;
-                  const len = Math.max(3, (b / maxBin) * barMax);
-                  const h = Math.min(bandH * 0.5, 14);
-                  return <rect key={i} x={cx - len / 2} y={y(i * 4 + 2) - h / 2} width={len} height={h} rx={2} fill={on ? C.binHover : C.bin} />;
+                  const w = 20 / e.bins.length; // largeur d'une tranche, en points
+                  const len = Math.max(4, (b / maxBin) * barMax);
+                  // Tranches collées les unes aux autres : la pyramide forme un seul bloc continu
+                  return <rect key={i} x={cx - len / 2} y={y((i + 1) * w)} width={len} height={y(i * w) - y((i + 1) * w)} fill={on ? C.binHover : C.bin} fillOpacity={0.85} />;
                 })}
               </g>
             );
@@ -353,11 +357,11 @@ function Legend({ student, forStudent }: { student: boolean; forStudent: boolean
     <div className="row" style={{ gap: '4px 16px', alignItems: 'center' }}>
       {item(
         <>
-          <rect x={9} y={1} width={8} height={3} rx={1} fill={C.bin} />
-          <rect x={4} y={6} width={18} height={3} rx={1} fill={C.bin} />
-          <rect x={7} y={11} width={12} height={3} rx={1} fill={C.bin} />
+          <rect x={9} y={2} width={8} height={4} fill={C.bin} />
+          <rect x={4} y={6} width={18} height={4} fill={C.bin} />
+          <rect x={7} y={10} width={12} height={4} fill={C.bin} />
         </>,
-        'Classe : élèves par tranche de 4 points',
+        `Classe : élèves par tranche de ${BIN_WIDTH} point${BIN_WIDTH > 1 ? 's' : ''}`,
       )}
       {item(<line x1={1} x2={25} y1={8} y2={8} stroke={C.classMean} strokeWidth={2} strokeDasharray="6 4" />, 'Moyenne de la classe')}
       {student && (

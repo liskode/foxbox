@@ -18,7 +18,7 @@ export function MyEvolution({ studentId }: { studentId: string }) {
         const rows = stats.filter((s) => s.groupId === gid);
         const evalRows = rows.filter((r) => r.kind === 'eval');
         const periods: Period[] = sortPeriods(rows.filter((r) => r.kind === 'period').map((r) => ({ id: r.periodId!, name: r.name, start: r.start!, end: r.end! })));
-        const evals: EvalStat[] = evalRows.map((r: ClassStat) => ({ id: r.evaluationId!, name: r.name, date: r.date!, coef: r.coef, kind: r.evalKind, mean: r.mean, n: r.n, bins: r.bins ?? [0, 0, 0, 0, 0] }));
+        const evals: EvalStat[] = evalRows.map((r: ClassStat) => ({ id: r.evaluationId!, name: r.name, date: r.date!, coef: r.coef, kind: r.evalKind, mean: r.mean, n: r.n, bins: r.bins ?? [] }));
         const points: StudentPoint[] = evals.flatMap((e) => {
           const sh = shares.find((s) => s.evaluationId === e.id && !s.absent && typeof s.note20 === 'number');
           return sh ? [{ id: e.id, name: e.name, date: e.date, note20: sh.note20!, coef: e.coef, kind: e.kind }] : [];

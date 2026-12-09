@@ -59,6 +59,10 @@ create policy cs_update on public.class_stats for update
 create policy cs_delete on public.class_stats for delete
   using (public.is_teacher() and group_id = any (array(select public.my_editable_group_ids())));
 
+-- Aucun droit sans compte (droits parfois donnés d'office par Supabase)
+revoke all on public.periods from anon;
+revoke all on public.class_stats from anon;
+
 -- ---------- Démo en lecture seule ----------
 create policy demo_readonly_ins on public.periods as restrictive for insert to authenticated with check (not public.is_demo_session());
 create policy demo_readonly_upd on public.periods as restrictive for update to authenticated using (not public.is_demo_session());

@@ -1,6 +1,6 @@
 // Moyennes pondérées, règle des bonus et découpage de l'année
 import { describe, expect, it } from 'vitest';
-import { checkPeriods, classEvolution, currentPeriod, defaultPeriods, weightedAverage, type Grade } from '../src/lib/averages';
+import { BIN_WIDTH, binOf, checkPeriods, classEvolution, currentPeriod, defaultPeriods, weightedAverage, type Grade } from '../src/lib/averages';
 
 const n = (id: string, note20: number, coef = 1): Grade => ({ id, note20, coef, kind: 'normale' });
 const b = (id: string, note20: number, coef = 1): Grade => ({ id, note20, coef, kind: 'bonus' });
@@ -61,6 +61,13 @@ describe('Règle des bonus', () => {
   });
 });
 
+describe('Tranches des pyramides', () => {
+  it('range chaque note dans sa tranche ; 20/20 va dans la dernière', () => {
+    expect([0, 0.9, 1, 12.5, 19.9, 20].map((n) => binOf(n, 1))).toEqual([0, 0, 1, 12, 19, 19]);
+    expect([0, 3.9, 4, 16, 20].map((n) => binOf(n, 4))).toEqual([0, 0, 1, 4, 4]);
+  });
+});
+
 describe('Périodes', () => {
   const p = (id: string, start: string, end: string) => ({ id, name: id, start, end });
   it('propose deux semestres pour l’année en cours', () => {
@@ -98,7 +105,10 @@ describe('Évolution d’une classe', () => {
     ]);
     const ps = [{ id: 'S1', name: 'S1', start: '2026-09-01', end: '2027-01-31' }, { id: 'S2', name: 'S2', start: '2027-02-01', end: '2027-07-04' }];
     const { evalStats, periodStats } = classEvolution(evals, notes, ps);
-    expect(evalStats[0].bins).toEqual([0, 0, 1, 1, 0]);
+    expect(evalStats[0].bins.length).toBe(20 / BIN_WIDTH);
+    expect(evalStats[0].bins.reduce((a, x) => a + x, 0)).toBe(2);
+    expect(evalStats[0].bins[binOf(8)]).toBe(1);
+    expect(evalStats[0].bins[binOf(12)]).toBe(1);
     expect(evalStats[0].mean).toBe(10);
     expect(evalStats[2].n).toBe(1);
     // s1 : (8×2 + 16) / 3 ; s2 : bonus 4 non compté → 12
