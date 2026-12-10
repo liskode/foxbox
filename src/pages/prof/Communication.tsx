@@ -13,6 +13,7 @@ import { Chat } from '../../components/Chat';
 import { confirmBox } from '../../components/Dialog';
 import { toast } from '../../components/Toast';
 import { Icon } from '../../components/Icon';
+import { StudentSearch } from '../../components/StudentSearch';
 
 export function Communication() {
   const [params, setParams] = useSearchParams();
@@ -89,7 +90,11 @@ function Messages() {
     <div className="comm-grid">
       <div className="stack" style={{ gap: 16 }}>
         <div className="panel stack" style={{ gap: 8 }}>
-          <h3 className="panel-title">Classe</h3>
+          <h3 className="panel-title">Rechercher un élève</h3>
+          <StudentSearch onPick={(s, g) => setParams({ classe: g.id, eleve: s.id })} />
+          <h3 className="panel-title" style={{ marginTop: 8 }}>
+            Classe
+          </h3>
           <div className="row" style={{ gap: 6 }}>
             {groups.map((g) => (
               <button key={g.id} className={'btn small' + (g.id === groupId ? ' primary' : ' ghost')} onClick={() => setParams({ classe: g.id })}>
@@ -135,7 +140,7 @@ function Messages() {
             hint="Cochez les destinataires de chaque message (l'élève, ses parents) : chacun ne lit que les messages qui lui sont adressés. Les parents doivent avoir un accès (fiche Famille de l'élève)."
           />
         ) : (
-          <div className="panel calm muted">Choisissez une classe puis un élève pour écrire à l'élève ou à ses parents.</div>
+          <div className="panel calm muted">Cherchez un élève, ou choisissez une classe puis un élève, pour écrire à l'élève ou à ses parents.</div>
         )}
       </div>
     </div>
