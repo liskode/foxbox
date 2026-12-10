@@ -29,6 +29,7 @@ export const DEMO_COLUMNS: { key: 'prof' | 'eleve' | 'soutien' | 'parent'; icon:
       'pensé pour le téléphone : réponses sous le pouce',
       'progrès : série, régularité, avancement',
       'notes des évaluations et histogramme des compétences',
+      'sa copie scannée, rendue par le professeur : « Voir ma copie » (lecture sur le téléphone et téléchargement), avec le conseil de l’imprimer pour s’autocorriger',
       'documents de cours des séances faites, et documents et liens de chaque séance de soutien (onglet Documents)',
     ],
   },
@@ -137,6 +138,10 @@ const SECTIONS: { title: string; text: string; details: string[] }[] = [
       'flashcards des critères ratés : retour en boîte 1 (0 %) ou une boîte en arrière (40 %)',
       'autocorrection par l’élève, copie sous les yeux, une fois les copies rendues pour sa classe : ressenti global (4 renards : en pleurs, contrarié, souriant, à lunettes de soleil) et commentaire, puis chaque critère estimé avec 4 visages ; il voit ensuite sa note estimée et la correction du professeur en face, et écrit son bilan',
       'dans la liste des copies : ressenti, note estimée (s’il se surestime ou se sous-estime), estimation de chaque critère et bilan de l’élève',
+      'onglet « Copies scannées » : un seul PDF du scanner par classe, découpé en copies de 1, 2, 3… pages (avertissement si le nombre de pages ne tombe pas juste) ; on clique les visages des élèves (rangés par prénom) dans l’ordre des copies, avec l’aperçu en grand de la prochaine copie et le compteur « copie X / N » ; recliquer retire l’élève et décale les numéros ; « Ignorer cette page » pour une page blanche ; « Tout recommencer »',
+      'copies scannées : récapitulatif avant validation (copies attribuées, élèves marqués absents, élèves sans copie mais déjà notés, qui gardent leur note) ; ensuite voir, réattribuer, remplacer, ajouter ou supprimer une copie sans tout refaire ; travail de groupe : une copie par équipe, donnée à chaque membre',
+      'copies scannées allégées (environ 200 Ko par page) et rangées dans un stockage privé hébergé en France : liens temporaires seulement ; case « Copies scannées » par classe dans « Barème et réglages » (décochée par défaut) ; chaque élève ne peut ouvrir que sa propre copie, règle vérifiée par le serveur',
+      'archive ZIP des copies (« année_classe_NOM Prénom_date_évaluation.pdf »), « Supprimer toutes les copies de cette évaluation », suppression automatique en fin d’année scolaire (date réglable dans Réglages › Copies scannées, rappel un mois avant avec l’archive à télécharger) ; place occupée en ligne affichée',
     ],
   },
   {

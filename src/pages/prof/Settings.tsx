@@ -12,6 +12,7 @@ import { Groups } from './Groups';
 import { DEFAULT_ORIGINS, loadOrigins, type Origin } from '../../lib/cardCodes';
 import { Icon } from '../../components/Icon';
 import { PeriodsPanel } from '../../components/PeriodsPanel';
+import { CopiesSettings } from '../../components/CopiesSettings';
 import { DemoSettings } from '../../components/DemoSettings';
 import { GradeColorsEditor } from '../../components/GradeColorsEditor';
 import { usePfAdmin } from '../../lib/physifoxAdmin';
@@ -42,6 +43,7 @@ export function Settings() {
         ))}
       </div>
       <PeriodsPanel />
+      <CopiesSettings />
       <ModulesPanel />
       <OriginsPanel />
       <GradeColorsEditor />

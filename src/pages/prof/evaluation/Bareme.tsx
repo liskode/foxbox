@@ -24,6 +24,7 @@ import { CardBrowser } from '../../../components/CardBrowser';
 import { CompetencePicker } from '../../../components/CompetencePicker';
 import { DocumentsEditor } from '../../../components/UnitDetails';
 import { Icon } from '../../../components/Icon';
+import { removeFiles } from '../../../lib/copies';
 import { LazyInput } from '../../../components/LazyInput';
 
 // ---------------------------------------------------------------- Barème
@@ -373,6 +374,17 @@ export function BaremeTab({ ev, update }: { ev: Evaluation; update: (p: Partial<
               </label>
             ))}
           </div>
+          {ev.groupIds.length > 0 && (
+            <div className="row small" style={{ gap: 8, fontWeight: 700 }}>
+              <span>Copies scannées :</span>
+              {ev.groupIds.map((gid) => (
+                <CopiesVisibleBox key={gid} ev={ev} gid={gid} update={update} />
+              ))}
+              <span className="muted" style={{ fontWeight: 400 }}>
+                ({Object.keys(ev.copies ?? {}).length} copie(s) déposée(s), onglet « Copies scannées »)
+              </span>
+            </div>
+          )}
           {ev.visibility.selfCheck && (
             <span className="small muted">
               Autocorrection : quand vous cochez « Copies rendues » pour sa classe, l'élève note lui-même sa copie critère par critère (copie sous les yeux).
@@ -490,7 +502,16 @@ export function BaremeTab({ ev, update }: { ev: Evaluation; update: (p: Partial<
         <button
           className="btn danger"
           onClick={async () => {
-            if (!(await confirmBox(`Supprimer « ${ev.name} » et toutes ses corrections ?`))) return;
+            const nCopies = Object.keys(ev.copies ?? {}).length;
+            if (!(await confirmBox(`Supprimer « ${ev.name} » et toutes ses corrections${nCopies ? ` (et ses ${nCopies} copies scannées)` : ''} ?`))) return;
+            if (nCopies) {
+              try {
+                await removeFiles(Object.values(ev.copies!).map((c) => c.path));
+              } catch (e) {
+                alertBox(`Les copies scannées n'ont pas pu être supprimées (${(e as Error).message}) : l'évaluation est gardée.`);
+                return;
+              }
+            }
             const rs = await db.results.where('evaluationId').equals(ev.id).primaryKeys();
             await db.resultShares.bulkDelete(rs);
             await db.results.bulkDelete(rs);
@@ -502,5 +523,24 @@ export function BaremeTab({ ev, update }: { ev: Evaluation; update: (p: Partial<
         </button>
       </div>
     </div>
+  );
+}
+
+// Copies scannées visibles par les élèves d'une classe (case par classe)
+function CopiesVisibleBox({ ev, gid, update }: { ev: Evaluation; gid: string; update: (p: Partial<Evaluation>) => Promise<void> }) {
+  const g = useLiveQuery(() => db.groups.get(gid), [gid]);
+  return (
+    <label className="row" style={{ gap: 6 }}>
+      <input
+        type="checkbox"
+        checked={!!ev.copiesVisible?.[gid]}
+        onChange={async (e) => {
+          const next = { ...ev, copiesVisible: { ...(ev.copiesVisible ?? {}), [gid]: e.target.checked } };
+          await update({ copiesVisible: next.copiesVisible });
+          await syncAllShares(next);
+        }}
+      />
+      {g ? shortName(g.name) : '…'}
+    </label>
   );
 }

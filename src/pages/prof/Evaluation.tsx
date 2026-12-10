@@ -1,4 +1,4 @@
-// Une évaluation : barème, correction copie par copie, grille, résultats.
+// Une évaluation : barème, correction copie par copie, grille, résultats, copies scannées rendues aux élèves.
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Evaluation, type Student } from '../../lib/db';
@@ -8,6 +8,7 @@ import { BaremeTab } from './evaluation/Bareme';
 import { CopiesTab } from './evaluation/Copies';
 import { GrilleTab } from './evaluation/Grille';
 import { ResultatsTab } from './evaluation/Resultats';
+import { ScansTab } from './evaluation/Scans';
 import { TabBar } from '../../components/TabBar';
 import { useAccess } from '../../lib/access';
 import { ReadOnlyNote, ReadOnlyZone } from '../../components/ReadOnly';
@@ -17,7 +18,7 @@ export function EvaluationPage() {
   const { id } = useParams();
   const ev = useLiveQuery(async () => (await db.evaluations.get(id!)) ?? null, [id]);
   const [params, setParams] = useSearchParams();
-  type Tab = 'bareme' | 'copies' | 'grille' | 'resultats';
+  type Tab = 'bareme' | 'copies' | 'grille' | 'resultats' | 'scans';
   const tab = (params.get('onglet') as Tab) || 'copies';
   const access = useAccess();
   if (ev === undefined) return null;
@@ -32,12 +33,15 @@ export function EvaluationPage() {
         ['copies', 'Copie par copie'],
         ['grille', 'Grille'],
         ['resultats', 'Résultats'],
+        ['scans', 'Copies scannées'],
       ];
   // Co-enseignement : évaluation d'un collègue en lecture seule (pas de saisie copie par copie)
   const ro = !access.canEditEval(ev);
-  const copiesAt = tabs.findIndex(([k]) => k === 'copies');
-  if (ro && copiesAt >= 0) tabs.splice(copiesAt, 1);
-  const current = ev.template ? 'bareme' : ro && tab === 'copies' ? 'grille' : tab;
+  if (ro) for (const k of ['copies', 'scans']) {
+    const at = tabs.findIndex(([x]) => x === k);
+    if (at >= 0) tabs.splice(at, 1);
+  }
+  const current = ev.template ? 'bareme' : ro && (tab === 'copies' || tab === 'scans') ? 'grille' : tab;
 
   return (
     <div className={'page stack' + (current === 'grille' ? ' wide' : '')}>
@@ -67,6 +71,7 @@ export function EvaluationPage() {
       </ReadOnlyZone>
       {current === 'copies' && <CopiesTab ev={ev} />}
       {current === 'resultats' && <ResultatsTab ev={ev} />}
+      {current === 'scans' && <ScansTab ev={ev} />}
     </div>
   );
 }

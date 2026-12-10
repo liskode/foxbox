@@ -2,6 +2,7 @@
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { TabBar } from '../../components/TabBar';
 import { EvolutionTab } from './evaluation/Evolution';
+import { CopiesExpiryNotice } from '../../components/CopiesSettings';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isClass, SUBJECTS, type Evaluation, type Group } from '../../lib/db';
 import { newEvaluation, score, stats, levelOfEval } from '../../lib/grading';
@@ -143,6 +144,7 @@ function EvalList({ bar }: { bar: React.ReactNode }) {
   return (
     // Toute la largeur de l'écran, niveaux côte à côte (défilement horizontal si besoin), comme la Progression
     <div className="page wide stack">
+      <CopiesExpiryNotice />
       <div className="spread">
         <h1 className="title" style={{ margin: 0 }}>Évaluations</h1>
         <div className="row">

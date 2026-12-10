@@ -14,10 +14,11 @@ import { unreadTotal } from './lib/messages';
 import { trackVisits } from './lib/visits';
 import { UpdateBanner } from './components/UpdateBanner';
 import { DialogHost, confirmBox } from './components/Dialog';
-import { ToastHost } from './components/Toast';
+import { ToastHost, toast } from './components/Toast';
 import { Icon } from './components/Icon';
 import { isDemo } from './lib/demoMode';
 import { startStatsPublisher } from './lib/evolution';
+import { purgeExpiredCopies } from './lib/copies';
 import { usePfAdmin } from './lib/physifoxAdmin';
 
 // Pages chargées à la demande : un élève ne télécharge pas la partie professeur (ni les outils d'import)
@@ -266,6 +267,11 @@ function Shell({ role, children }: { role: 'prof' | 'eleve' | 'parent'; children
     if (session?.role === 'prof') runOcr();
     // Agrégats de classe (moyennes, effectifs par tranche) publiés pour le graphique « Évolution » des élèves
     if (session?.role === 'prof') startStatsPublisher(session.id);
+    // Copies scannées dont la date de conservation est passée : supprimées (après la première synchronisation)
+    if (session?.role === 'prof' && !isDemo()) {
+      const t = setTimeout(() => purgeExpiredCopies(session.id).then((n) => n && toast(`Copies scannées de fin d'année supprimées (${n} évaluation(s))`)), 30_000);
+      return () => clearTimeout(t);
+    }
   }, [session]);
   if (!ready) return <Loader />;
   if (!session) return <Navigate to="/" replace />;

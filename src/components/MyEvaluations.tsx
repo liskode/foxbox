@@ -1,4 +1,5 @@
 // Espace élève : ses évaluations, selon ce que le professeur a choisi de montrer.
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { frDate } from '../lib/dates';
@@ -7,6 +8,8 @@ import { CompetenceHisto } from './CompetenceHisto';
 import { EvalFeedback } from './EvalFeedback';
 import { Icon } from './Icon';
 import { SelfCheckPanel } from './SelfCheck';
+import { CopyViewer } from './CopyViewer';
+import type { ResultShare } from '../lib/db';
 
 export function MyEvaluations({ studentId }: { studentId: string }) {
   const list = useLiveQuery(
@@ -57,6 +60,7 @@ export function MyEvaluations({ studentId }: { studentId: string }) {
               <b>{s.absent ? 'Absent' : !hidden && s.note20 !== undefined ? `${s.note20}/20` : ''}</b>
             </span>
           </summary>
+          {s.copy && <MyCopy share={s} who={student ? `${student.lastName.toUpperCase()} ${student.firstName}` : ''} selfCheck={!!s.selfCheck && !sc?.doneAt} />}
           {s.selfCheck && (
             <div style={{ margin: '8px 0' }}>
               <SelfCheckPanel share={s} sc={sc} />
@@ -92,6 +96,25 @@ export function MyEvaluations({ studentId }: { studentId: string }) {
         </details>
         );
       })}
+    </div>
+  );
+}
+
+// Copie scannée rendue par le professeur : lecture dans l'appli et téléchargement (lien temporaire)
+function MyCopy({ share, who, selfCheck }: { share: ResultShare; who: string; selfCheck: boolean }) {
+  const [open, setOpen] = useState(false);
+  const fileName = `${share.date}_${share.name}_${who}.pdf`.replace(/[\\/:*?"<>|]+/g, '-');
+  const hint = 'Conseil : télécharge ta copie et imprime-la, ce sera plus facile pour faire ta correction.';
+  return (
+    <div className="panel calm stack" style={{ margin: '8px 0', gap: 8 }}>
+      <span className="row" style={{ gap: 8 }}>
+        <button className="btn primary" onClick={() => setOpen(true)}>
+          <Icon name="file" size={16} /> Voir ma copie
+        </button>
+        <span className="small muted">{share.copy!.pages} page(s)</span>
+      </span>
+      {selfCheck && <span className="small">{hint}</span>}
+      {open && <CopyViewer path={share.copy!.path} title={`Ma copie — ${share.name}`} fileName={fileName} hint={hint} onClose={() => setOpen(false)} />}
     </div>
   );
 }

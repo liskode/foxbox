@@ -52,6 +52,7 @@ export interface Teacher {
   origins?: import('./cardCodes').Origin[]; // origines des flashcards (ER, MM…)
   gradeColors?: import('./gradeColors').GradeColors; // couleurs de réussite de la grille de correction
   ticketText?: string; // texte des fiches identifiants ([identifiants] = place de l'identifiant et du mot de passe)
+  copiesKeepUntil?: string; // copies scannées supprimées automatiquement chaque année à cette date (MM-JJ, 08-31 par défaut)
   mustChangePassword?: boolean; // compte créé par un collègue (co-enseignement) : mot de passe provisoire à changer à la première connexion
 }
 
@@ -417,7 +418,18 @@ export interface Evaluation {
   teams?: Record<string, { name: string; teams: Team[] }>;
   coef?: number; // coefficient dans les moyennes (1 par défaut ; décimaux acceptés)
   kind?: EvalKind; // normale (par défaut), bonus ou formative
+  // Copies scannées rendues aux élèves (stockage privé « copies ») : élève -> sa copie ; visibles par classe
+  copies?: Record<string, ScanCopy>;
+  copiesVisible?: Record<string, boolean>;
   createdAt: number;
+}
+// Copie scannée d'un élève (PDF rangé « évaluation/élève/fichier.pdf ») ; travail de groupe : même copie pour toute l'équipe
+export interface ScanCopy {
+  path: string;
+  pages: number;
+  size: number; // octets
+  at: number;
+  team?: string; // équipe (copie commune)
 }
 // Type de notation : normale (compte toujours), bonus (compte seulement si elle améliore la moyenne), formative (jamais comptée)
 export type EvalKind = 'normale' | 'bonus' | 'formative';
@@ -475,6 +487,7 @@ export interface ResultShare {
   competences?: { code: string; name: string; color: string; note: number; total: number }[]; // histogramme par compétence
   teacherId?: string;
   selfCheck?: { id: string; label: string; points: number }[]; // autocorrection demandée : barème sans les résultats
+  copy?: { path: string; pages: number }; // copie scannée publiée (lien temporaire demandé à l'ouverture)
 }
 // Autocorrection de l'élève (avant de voir la correction du professeur)
 export interface SelfCheck {

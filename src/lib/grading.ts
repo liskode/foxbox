@@ -85,11 +85,15 @@ function shareOf(ev: Evaluation, r: Result, date: string, comps: Competence[], g
   const v = ev.visibility;
   const showComp = v.competences ?? true;
   const self = !!v.selfCheck;
-  if (self && !(groupId && ev.returned?.[groupId])) return null;
-  if (!self && !v.note && !v.appreciation && !v.detail && !showComp) return null;
+  // Copie scannée publiée pour sa classe : l'élève la voit même avant la correction (et avant l'autocorrection)
+  const sc = groupId && ev.copiesVisible?.[groupId] ? ev.copies?.[r.studentId] : undefined;
+  const copy = sc ? { path: sc.path, pages: sc.pages } : undefined;
+  const base: ResultShare = { id: r.id, evaluationId: ev.id, studentId: r.studentId, name: ev.name, date, teacherId: ev.ownerId, ...(copy ? { copy } : {}) };
+  if (self && !(groupId && ev.returned?.[groupId])) return copy ? base : null;
+  if (!self && !v.note && !v.appreciation && !v.detail && !showComp) return copy ? base : null;
   const s = score(ev, r);
-  if (!s && !r.absent && !r.appreciation) return null; // pas encore corrigé
-  const share: ResultShare = { id: r.id, evaluationId: ev.id, studentId: r.studentId, name: ev.name, date, absent: r.absent, teacherId: ev.ownerId };
+  if (!s && !r.absent && !r.appreciation) return copy ? base : null; // pas encore corrigé
+  const share: ResultShare = { ...base, absent: r.absent };
   if (self && !r.absent) share.selfCheck = ev.criteria.map((c) => ({ id: c.id, label: c.label, points: c.points }));
   if (v.note && s) Object.assign(share, { note: s.note, total: s.total, note20: s.note20 });
   if (v.appreciation && r.appreciation?.trim()) share.appreciation = r.appreciation.trim();

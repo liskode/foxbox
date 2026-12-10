@@ -17,6 +17,7 @@
     "fzstd": "^0.1.1",
     "jszip": "^3.10.1",
     "katex": "^0.16.11",
+    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.8.69",
     "qrcode-generator": "^1.4.4",
     "react": "^18.3.1",
