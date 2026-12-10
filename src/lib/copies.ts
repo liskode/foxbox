@@ -211,4 +211,5 @@ export async function storageUsed(): Promise<{ total: number; copies: number } |
   return { total: rows.reduce((a, r) => a + Number(r.bytes), 0), copies: Number(rows.find((r) => r.bucket === BUCKET)?.bytes ?? 0) };
 }
 
-export const mo = (bytes: number) => `${(bytes / 1024 / 1024).toLocaleString('fr-FR', { maximumFractionDigits: bytes < 10 * 1024 * 1024 ? 1 : 0 })} Mo`;
+export const mo = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} Ko` : `${(bytes / 1024 / 1024).toLocaleString('fr-FR', { maximumFractionDigits: bytes < 10 * 1024 * 1024 ? 1 : 0 })} Mo`;
