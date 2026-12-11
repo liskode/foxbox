@@ -8,7 +8,7 @@ import { CompetenceHisto } from './CompetenceHisto';
 import { EvalFeedback } from './EvalFeedback';
 import { Icon } from './Icon';
 import { SelfCheckPanel } from './SelfCheck';
-import { CopyViewer } from './CopyViewer';
+import { CopyBeside, CopyViewer } from './CopyViewer';
 import { copyUrl } from '../lib/copies';
 import { toast } from './Toast';
 import type { ResultShare } from '../lib/db';
@@ -68,6 +68,7 @@ export function MyEvaluations({ studentId }: { studentId: string }) {
               <SelfCheckPanel
                 share={s}
                 sc={sc}
+                aside={s.copy ? <CopyBeside path={s.copy.path} /> : undefined}
                 onDownload={s.copy ? () => copyUrl(s.copy!.path, copyFileName(s, whoOf(student))).then((u) => (window.location.href = u)).catch((e) => toast((e as Error).message)) : undefined}
               />
             </div>

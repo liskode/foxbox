@@ -1,7 +1,7 @@
 // Autocorrection d'une copie par l'élève : 1. ressenti global (têtes de renard) ; 2. chaque critère du barème (4 visages) ;
 // 3. sa note estimée, puis ce que le professeur a rendu visible, en face.
 import { confirmBox } from './Dialog';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type ResultShare, type SelfCheck } from '../lib/db';
 import { faceOf, levelColor, round1 } from '../lib/grading';
@@ -36,7 +36,7 @@ const faceBtn = (on: boolean, color: string): React.CSSProperties => ({
   minHeight: 44,
 });
 
-export function SelfCheckPanel({ share, sc, onDownload }: { share: ResultShare; sc?: SelfCheck; onDownload?: () => void }) {
+export function SelfCheckPanel({ share, sc, onDownload, aside }: { share: ResultShare; sc?: SelfCheck; onDownload?: () => void; aside?: ReactNode }) {
   const criteria = share.selfCheck ?? [];
   const [step, setStep] = useState(0);
   // Relit la version enregistrée (plusieurs choix rapprochés ne s'écrasent pas)
@@ -57,6 +57,16 @@ export function SelfCheckPanel({ share, sc, onDownload }: { share: ResultShare; 
   const levels = sc?.levels ?? {};
 
   if (sc?.doneAt) return <SelfCheckResult share={share} sc={sc} onSave={save} />;
+  // Pendant l'autocorrection : la copie à droite sur grand écran (cachée sur téléphone)
+  const wrap = (n: ReactNode) =>
+    aside ? (
+      <div className="selfcheck-split">
+        <div>{n}</div>
+        <div className="selfcheck-aside">{aside}</div>
+      </div>
+    ) : (
+      n
+    );
 
   if (step === 0)
     return (
@@ -80,7 +90,7 @@ export function SelfCheckPanel({ share, sc, onDownload }: { share: ResultShare; 
     );
 
   if (step === 1)
-    return (
+    return wrap(
       <div className="stack" style={{ gap: 10 }}>
         <b>1. Comment penses-tu avoir réussi cette évaluation ?</b>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
@@ -106,7 +116,7 @@ export function SelfCheckPanel({ share, sc, onDownload }: { share: ResultShare; 
     );
 
   const answered = criteria.filter((c) => levels[c.id] !== undefined).length;
-  return (
+  return wrap(
     <div className="stack" style={{ gap: 10 }}>
       <div className="spread">
         <b>2. Compare ta copie à chaque critère de réussite</b>

@@ -29,7 +29,7 @@ export const DEMO_COLUMNS: { key: 'prof' | 'eleve' | 'soutien' | 'parent'; icon:
       'pensé pour le téléphone : réponses sous le pouce',
       'progrès : série, régularité, avancement',
       'notes des évaluations et histogramme des compétences',
-      'sa copie scannée, rendue par le professeur : « Voir ma copie » (lecture sur le téléphone et téléchargement), avec le conseil de l’imprimer pour s’autocorriger ; l’autocorrection propose « 1. Je télécharge d’abord ma copie » puis « 2. Je m’autocorrige »',
+      'sa copie scannée, rendue par le professeur : « Voir ma copie » (lecture sur le téléphone et téléchargement), avec le conseil de l’imprimer pour s’autocorriger ; l’autocorrection propose « 1. Je télécharge d’abord ma copie » puis « 2. Je m’autocorrige », et sur ordinateur ou tablette la copie s’affiche à droite du barème pendant l’autocorrection',
       'documents de cours des séances faites, et documents et liens de chaque séance de soutien (onglet Documents)',
     ],
   },

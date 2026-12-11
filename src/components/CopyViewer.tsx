@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { copyUrl, openPdf, pageImage } from '../lib/copies';
 import { Icon } from './Icon';
 
-export function CopyViewer({ path, title, fileName, hint, onClose }: { path: string; title: string; fileName: string; hint?: string; onClose: () => void }) {
+// Pages de la copie, dessinées une à une à partir d'un lien temporaire
+function useCopyPages(path: string, maxWidth: number) {
   const [pages, setPages] = useState<string[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [err, setErr] = useState('');
@@ -18,7 +19,7 @@ export function CopyViewer({ path, title, fileName, hint, onClose }: { path: str
         if (!res.ok) throw new Error('copie introuvable ou pas encore publiée');
         const pdf = await openPdf(await res.arrayBuffer());
         setTotal(pdf.numPages);
-        const width = Math.min(1400, Math.round(Math.min(window.innerWidth, 900) * (window.devicePixelRatio || 1)));
+        const width = Math.min(1400, Math.round(Math.min(window.innerWidth, maxWidth) * (window.devicePixelRatio || 1)));
         for (let i = 0; i < pdf.numPages && !stop; i++) {
           const u = await pageImage(pdf, i, width);
           urls.push(u);
@@ -32,7 +33,36 @@ export function CopyViewer({ path, title, fileName, hint, onClose }: { path: str
       stop = true;
       urls.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [path]);
+  }, [path, maxWidth]);
+  return { pages, total, err, setErr };
+}
+
+function PageList({ pages, total, err }: { pages: string[]; total: number | null; err: string }) {
+  return (
+    <>
+      {err && <div className="notice">{err}</div>}
+      {!err && total === null && <div className="muted">Ouverture de la copie…</div>}
+      {pages.map((u, i) => (
+        <img key={i} src={u} alt={`Page ${i + 1}`} style={{ width: '100%', background: '#fff', boxShadow: '0 2px 8px #0002' }} />
+      ))}
+      {total !== null && pages.length < total && !err && <div className="muted small">Page {pages.length + 1} / {total}…</div>}
+    </>
+  );
+}
+
+// Copie affichée dans la page, à côté du barème d'autocorrection (ordinateur, iPad)
+export function CopyBeside({ path }: { path: string }) {
+  const { pages, total, err } = useCopyPages(path, 700);
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <b className="small">Ma copie</b>
+      <PageList pages={pages} total={total} err={err} />
+    </div>
+  );
+}
+
+export function CopyViewer({ path, title, fileName, hint, onClose }: { path: string; title: string; fileName: string; hint?: string; onClose: () => void }) {
+  const { pages, total, err, setErr } = useCopyPages(path, 900);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -61,12 +91,7 @@ export function CopyViewer({ path, title, fileName, hint, onClose }: { path: str
       <div style={{ overflow: 'auto', flex: 1, padding: 16, background: 'var(--muted-line, #eee)' }}>
         <div className="stack" style={{ maxWidth: 900, margin: '0 auto', gap: 16 }}>
           {hint && <div className="notice">{hint}</div>}
-          {err && <div className="notice">{err}</div>}
-          {!err && total === null && <div className="muted">Ouverture de la copie…</div>}
-          {pages.map((u, i) => (
-            <img key={i} src={u} alt={`Page ${i + 1}`} style={{ width: '100%', background: '#fff', boxShadow: '0 2px 8px #0002' }} />
-          ))}
-          {total !== null && pages.length < total && !err && <div className="muted small">Page {pages.length + 1} / {total}…</div>}
+          <PageList pages={pages} total={total} err={err} />
         </div>
       </div>
     </div>
