@@ -9,14 +9,21 @@ import { EvolutionChart, studentOverlay, type StudentPoint } from './EvolutionCh
 
 export function MyEvolution({ studentId }: { studentId: string }) {
   const data = useLiveQuery(async () => {
-    const [stats, shares] = await Promise.all([db.classStats.toArray(), db.resultShares.where('studentId').equals(studentId).toArray()]);
+    const [stats, shares, checks] = await Promise.all([
+      db.classStats.toArray(),
+      db.resultShares.where('studentId').equals(studentId).toArray(),
+      db.selfChecks.where('studentId').equals(studentId).toArray(),
+    ]);
+    // Évaluation à autocorriger : ni sa note ni la répartition de la classe tant que l'autocorrection n'est pas faite
+    const done = new Set(checks.filter((c) => c.doneAt).map((c) => c.id));
+    const pending = new Set(shares.filter((s) => s.selfCheck && !done.has(s.id)).map((s) => s.evaluationId));
     const ms = await db.memberships.where('studentId').equals(studentId).toArray();
     const gids = [...new Set(stats.map((s) => s.groupId))].filter((g) => ms.some((m) => m.groupId === g));
     const groups = await db.groups.bulkGet(gids);
     return gids
       .map((gid, i) => {
         const rows = stats.filter((s) => s.groupId === gid);
-        const evalRows = rows.filter((r) => r.kind === 'eval');
+        const evalRows = rows.filter((r) => r.kind === 'eval' && !pending.has(r.evaluationId!));
         const periods: Period[] = sortPeriods(rows.filter((r) => r.kind === 'period').map((r) => ({ id: r.periodId!, name: r.name, start: r.start!, end: r.end! })));
         const evals: EvalStat[] = evalRows.map((r: ClassStat) => ({ id: r.evaluationId!, name: r.name, date: r.date!, coef: r.coef, kind: r.evalKind, mean: r.mean, n: r.n, bins: r.bins ?? [] }));
         const points: StudentPoint[] = evals.flatMap((e) => {
