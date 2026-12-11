@@ -36,7 +36,7 @@ const faceBtn = (on: boolean, color: string): React.CSSProperties => ({
   minHeight: 44,
 });
 
-export function SelfCheckPanel({ share, sc }: { share: ResultShare; sc?: SelfCheck }) {
+export function SelfCheckPanel({ share, sc, onDownload }: { share: ResultShare; sc?: SelfCheck; onDownload?: () => void }) {
   const criteria = share.selfCheck ?? [];
   const [step, setStep] = useState(0);
   // Relit la version enregistrée (plusieurs choix rapprochés ne s'écrasent pas)
@@ -66,9 +66,16 @@ export function SelfCheckPanel({ share, sc }: { share: ResultShare; sc?: SelfChe
           <br />
           <b>Pour faire ton autocorrection, tu dois avoir ta copie sous les yeux.</b>
         </div>
-        <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => setStep(1)}>
-          <Icon name="check" size={16} /> Je m'autocorrige
-        </button>
+        <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {onDownload && (
+            <button className="btn" onClick={onDownload}>
+              <Icon name="download" size={16} /> 1. Je télécharge d'abord ma copie
+            </button>
+          )}
+          <button className="btn primary" onClick={() => setStep(1)}>
+            <Icon name="check" size={16} /> {onDownload ? '2. ' : ''}Je m'autocorrige
+          </button>
+        </span>
       </div>
     );
 

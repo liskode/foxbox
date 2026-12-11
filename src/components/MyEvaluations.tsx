@@ -9,6 +9,8 @@ import { EvalFeedback } from './EvalFeedback';
 import { Icon } from './Icon';
 import { SelfCheckPanel } from './SelfCheck';
 import { CopyViewer } from './CopyViewer';
+import { copyUrl } from '../lib/copies';
+import { toast } from './Toast';
 import type { ResultShare } from '../lib/db';
 
 export function MyEvaluations({ studentId }: { studentId: string }) {
@@ -60,10 +62,14 @@ export function MyEvaluations({ studentId }: { studentId: string }) {
               <b>{s.absent ? 'Absent' : !hidden && s.note20 !== undefined ? `${s.note20}/20` : ''}</b>
             </span>
           </summary>
-          {s.copy && <MyCopy share={s} who={student ? `${student.lastName.toUpperCase()} ${student.firstName}` : ''} selfCheck={!!s.selfCheck && !sc?.doneAt} />}
+          {s.copy && <MyCopy share={s} who={whoOf(student)} selfCheck={!!s.selfCheck && !sc?.doneAt} />}
           {s.selfCheck && (
             <div style={{ margin: '8px 0' }}>
-              <SelfCheckPanel share={s} sc={sc} />
+              <SelfCheckPanel
+                share={s}
+                sc={sc}
+                onDownload={s.copy ? () => copyUrl(s.copy!.path, copyFileName(s, whoOf(student))).then((u) => (window.location.href = u)).catch((e) => toast((e as Error).message)) : undefined}
+              />
             </div>
           )}
           {!hidden && (
@@ -100,10 +106,13 @@ export function MyEvaluations({ studentId }: { studentId: string }) {
   );
 }
 
+const whoOf = (st?: { lastName: string; firstName: string } | null) => (st ? `${st.lastName.toUpperCase()} ${st.firstName}` : '');
+const copyFileName = (share: ResultShare, who: string) => `${share.date}_${share.name}_${who}.pdf`.replace(/[\\/:*?"<>|]+/g, '-');
+
 // Copie scannée rendue par le professeur : lecture dans l'appli et téléchargement (lien temporaire)
 function MyCopy({ share, who, selfCheck }: { share: ResultShare; who: string; selfCheck: boolean }) {
   const [open, setOpen] = useState(false);
-  const fileName = `${share.date}_${share.name}_${who}.pdf`.replace(/[\\/:*?"<>|]+/g, '-');
+  const fileName = copyFileName(share, who);
   const hint = 'Conseil : télécharge ta copie et imprime-la, ce sera plus facile pour faire ta correction.';
   return (
     <div className="panel calm stack" style={{ margin: '8px 0', gap: 8 }}>
