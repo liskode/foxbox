@@ -13,6 +13,7 @@ import { useCompetences } from '../../../components/CompetencePicker';
 import { childrenOf, competenceScores, evalCategories, masteryOf, type Competence } from '../../../lib/competences';
 
 import { pct, isTyping, parseLevel, useResults } from './shared';
+import { selfScore } from '../../../components/SelfCheck';
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
@@ -31,6 +32,21 @@ export function GrilleTab({ ev }: { ev: Evaluation }) {
   const [foldedComps, setFoldedComps] = useState<Set<string>>(new Set()); // compétences dont les sous-compétences sont repliées
   const [cell, setCell] = useState<[number, number]>([0, 0]); // [critère, élève (rang dans list)]
   const [manual, setManual] = useState<string | null>(null);
+  // Autocorrection : note estimée par l'élève (/20), une fois son autocorrection terminée
+  const selfOn = !!ev.visibility.selfCheck;
+  const selfNotes = useLiveQuery(
+    async () => {
+      const m = new Map<string, number | 'cours'>();
+      if (!selfOn) return m;
+      for (const sc of await db.selfChecks.where('evaluationId').equals(ev.id).toArray()) {
+        const s = sc.doneAt ? selfScore(ev.criteria, sc.levels) : null;
+        m.set(sc.studentId, s ? s.note20 : 'cours');
+      }
+      return m;
+    },
+    [ev.id, selfOn, ev.criteria],
+    new Map<string, number | 'cours'>(),
+  );
 
   // Élèves rangés par classe ; seuls ceux des classes dépliées sont navigables au clavier
   const byGroup = groups.map((g) => ({ g, items: list.map((x, si) => ({ ...x, si })).filter((x) => x.groupId === g.id) }));
@@ -128,12 +144,32 @@ export function GrilleTab({ ev }: { ev: Evaluation }) {
       </span>
     );
 
+  // Moyenne des notes estimées par les élèves (autocorrections terminées)
+  const selfMean = (items: { student: { id: string } }[]) =>
+    mean(items.map((x) => selfNotes.get(x.student.id)).filter((n): n is number => typeof n === 'number'));
+  // Autocorrection en petit, au-dessus de la note : cadre coloré, sans fond
+  const SelfTag = ({ v }: { v: number | 'cours' | null | undefined }) =>
+    !selfOn ? null : v === null || v === undefined ? (
+      <span style={{ height: 14 }} />
+    ) : v === 'cours' ? (
+      <span className="muted" style={{ fontSize: '0.6rem' }} title="Autocorrection commencée, pas terminée">
+        en cours
+      </span>
+    ) : (
+      <span
+        title="Note estimée par l'élève (autocorrection)"
+        style={{ border: `1.5px solid ${overallColor(v / 20, gc)}`, borderRadius: 5, padding: '0 3px', fontSize: '0.65rem', lineHeight: 1.2 }}
+      >
+        {round1(v)}
+      </span>
+    );
+
   return (
     <div className="panel stack">
       <span className="small muted">
         Même clavier que la correction copie par copie : <span className="code">1 2 3 4</span>, <span className="code">0</span> pour une valeur
         libre, flèches pour se déplacer (↑ ↓ question, ← → élève). Colonne « Tous » et colonne de chaque classe : réussite moyenne (%) ; cliquez sur
-        une classe pour replier ou déplier ses élèves. Survol d'un élève : son appréciation. Couleurs et seuils :{' '}
+        une classe pour replier ou déplier ses élèves. Survol d'un élève : son appréciation.{selfOn && ' Au-dessus de la note, en petit : la note que l’élève s’est donnée en autocorrection.'} Couleurs et seuils :{' '}
         <Link to="/prof/reglages">Réglages</Link>.
       </span>
       <div style={{ overflow: 'auto', maxHeight: '75vh' }}>
@@ -141,6 +177,11 @@ export function GrilleTab({ ev }: { ev: Evaluation }) {
           <thead>
             <tr>
               <th style={{ ...sticky, left: 0, top: 0, zIndex: 3, minWidth: 420, verticalAlign: 'bottom', textAlign: 'right', padding: '2px 8px 4px' }}>
+                {selfOn && (
+                  <div className="muted" style={{ fontSize: '0.7rem' }}>
+                    Autocorrection /20
+                  </div>
+                )}
                 <b>Note /20</b>
               </th>
               <th style={{ ...sticky, top: 0, zIndex: 2, padding: '2px 4px', width: 52 }} title="Moyenne de tous les élèves">
@@ -151,6 +192,7 @@ export function GrilleTab({ ev }: { ev: Evaluation }) {
                   <span className="small muted" style={{ whiteSpace: 'nowrap' }}>
                     {all.length} copie(s)
                   </span>
+                  <SelfTag v={selfMean(list)} />
                   <NoteTag v={noteMean(all)} bold />
                 </div>
               </th>
@@ -170,6 +212,7 @@ export function GrilleTab({ ev }: { ev: Evaluation }) {
                       <span className="small muted" style={{ whiteSpace: 'nowrap' }}>
                         {folded.has(g.id) ? `${items.length} élèves` : 'moyenne'}
                       </span>
+                      <SelfTag v={selfMean(items)} />
                       <NoteTag v={noteMean(rsOf(items))} bold />
                     </button>
                   </th>
@@ -194,6 +237,7 @@ export function GrilleTab({ ev }: { ev: Evaluation }) {
                           >
                             {student.firstName}
                           </span>
+                          <SelfTag v={selfNotes.get(student.id)} />
                           {results.get(student.id)?.absent ? <span className="small muted">abs</span> : <NoteTag v={score(ev, results.get(student.id))?.note20} />}
                         </div>
                       </th>

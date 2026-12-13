@@ -8,6 +8,7 @@ import { BaremeTab } from './evaluation/Bareme';
 import { CopiesTab } from './evaluation/Copies';
 import { GrilleTab } from './evaluation/Grille';
 import { ResultatsTab } from './evaluation/Resultats';
+import { AutocorrectionTab } from './evaluation/Autocorrection';
 import { ScansTab } from './evaluation/Scans';
 import { TabBar } from '../../components/TabBar';
 import { useAccess } from '../../lib/access';
@@ -18,7 +19,7 @@ export function EvaluationPage() {
   const { id } = useParams();
   const ev = useLiveQuery(async () => (await db.evaluations.get(id!)) ?? null, [id]);
   const [params, setParams] = useSearchParams();
-  type Tab = 'bareme' | 'copies' | 'grille' | 'resultats' | 'scans';
+  type Tab = 'bareme' | 'copies' | 'grille' | 'resultats' | 'scans' | 'autocorrection';
   const tab = (params.get('onglet') as Tab) || 'copies';
   const access = useAccess();
   if (ev === undefined) return null;
@@ -33,6 +34,7 @@ export function EvaluationPage() {
         ['copies', 'Copie par copie'],
         ['grille', 'Grille'],
         ['resultats', 'Résultats'],
+        ...(ev.visibility.selfCheck ? [['autocorrection', 'Autocorrection'] as [Tab, string]] : []),
         ['scans', 'Copies scannées'],
       ];
   // Co-enseignement : évaluation d'un collègue en lecture seule (pas de saisie copie par copie)
@@ -72,6 +74,7 @@ export function EvaluationPage() {
       {current === 'copies' && <CopiesTab ev={ev} />}
       {current === 'resultats' && <ResultatsTab ev={ev} />}
       {current === 'scans' && <ScansTab ev={ev} />}
+      {current === 'autocorrection' && <AutocorrectionTab ev={ev} />}
     </div>
   );
 }
