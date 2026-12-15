@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Message, type Student } from '../lib/db';
 import { codeFor, type Relation } from '../lib/relations';
 import { usePhoto } from './Avatar';
-import { conversation, markRead, sendMessage } from '../lib/messages';
+import { conversation, markRead, readAt, sendMessage } from '../lib/messages';
 import { frDate } from '../lib/dates';
 import { mediaUrl, RichText } from './CardFace';
 import { openDocument, sizeLabel } from './UnitDetails';
@@ -140,6 +140,18 @@ export function Chat({
     },
     [studentId, teacherId, role, !!group],
   );
+  // Accusés de lecture (professeur) : moment où chaque destinataire a lu la conversation pour la dernière fois
+  const reads = useLiveQuery(
+    async () => {
+      const m = new Map<string, number>();
+      if (role !== 'prof' || group || me.id !== teacherId) return m;
+      const ids = new Set(msgs.filter((x) => x.authorId === me.id).flatMap((x) => x.recipients ?? []));
+      for (const id of ids) if (id !== me.id) m.set(id, await readAt(id, teacherId, studentId));
+      return m;
+    },
+    [role, !!group, me.id, teacherId, studentId, msgs.length],
+    new Map<string, number>(),
+  );
   const last = msgs[msgs.length - 1];
   const lastIn = [...msgs].reverse().find((m) => m.authorId !== me.id) ?? last;
   const names = (m?: Message) => ({ ...(m?.recipientNames ?? {}), ...(m ? { [m.authorId]: m.authorName } : {}) });
@@ -213,6 +225,26 @@ export function Chat({
     return n.length ? `à ${n.join(', ')}` : '';
   };
 
+  // « Vu » / « Pas encore vu » sous un message du professeur, par destinataire
+  const seen = (m: Message) => {
+    if (role !== 'prof' || group || m.authorId !== me.id || me.id !== teacherId) return null;
+    const ids = [...new Set(m.recipients ?? [])].filter((id) => id !== me.id);
+    if (!ids.length) return null;
+    const name = (id: string) => (m.recipientNames ?? {})[id] ?? known[id] ?? (id === studentId ? 'l’élève' : 'un parent');
+    const yes = ids.filter((id) => (reads.get(id) ?? 0) >= m.createdAt);
+    const no = ids.filter((id) => !yes.includes(id));
+    return (
+      <span className="row small" style={{ gap: 6, alignSelf: 'flex-end' }}>
+        {yes.length > 0 && (
+          <span className="tag ok">
+            <Icon name="check" size={12} /> {ids.length === 1 ? 'Vu' : `Vu par ${yes.map(name).join(', ')}`}
+          </span>
+        )}
+        {no.length > 0 && <span className="tag plain">{ids.length === 1 ? 'Pas encore vu' : `Pas encore vu par ${no.map(name).join(', ')}`}</span>}
+      </span>
+    );
+  };
+
   return (
     <div className="panel stack chat" style={{ gap: 10 }}>
       {title && <h3 className="panel-title">{title}</h3>}
@@ -255,6 +287,7 @@ export function Chat({
               {m.attachments.map((a) => (
                 <Attachment key={a.mediaId} a={a} />
               ))}
+              {seen(m)}
               {mine && !editing && m.text && (
                 <a href="#" className="small muted" style={{ alignSelf: 'flex-end' }} onClick={(e) => (e.preventDefault(), setEditing({ id: m.id, text: m.text }))}>
                   modifier

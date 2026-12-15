@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Message } from '../lib/db';
-import { evalThread, markEvalRead, sendMessage } from '../lib/messages';
+import { evalReadAt, evalThread, markEvalRead, sendMessage } from '../lib/messages';
 import { mediaUrl } from './CardFace';
 import { frDate } from '../lib/dates';
 import { toast } from './Toast';
@@ -59,6 +59,22 @@ export function EvalFeedback({
   useEffect(() => {
     if (role === 'prof' && thread.length) markEvalRead(me.id, evaluationId, studentId);
   }, [role, thread.length, me.id, evaluationId, studentId]);
+  // L'élève a vu les messages du professeur : quand l'échange est vraiment à l'écran (évaluation dépliée)
+  const box = useRef<HTMLDivElement>(null);
+  const lastFromTeacher = [...thread].reverse().find((m) => m.authorId !== studentId && !m.heardOf)?.createdAt ?? 0;
+  useEffect(() => {
+    if (role !== 'eleve' || !lastFromTeacher || !box.current) return;
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) {
+        markEvalRead(me.id, evaluationId, studentId);
+        io.disconnect();
+      }
+    });
+    io.observe(box.current);
+    return () => io.disconnect();
+  }, [role, lastFromTeacher, me.id, evaluationId, studentId]);
+  // Professeur : moment où l'élève a vu l'échange (messages écrits)
+  const seenAt = useLiveQuery(() => (role === 'prof' ? evalReadAt(studentId, evaluationId) : 0), [role, studentId, evaluationId], 0);
 
   async function send(files: Blob[] = []) {
     if (!tId || (!text.trim() && !files.length)) return;
@@ -88,7 +104,7 @@ export function EvalFeedback({
   const shown = thread.filter((m) => !m.heardOf);
   const heardAt = (m: Message) => thread.find((x) => x.heardOf === m.id)?.createdAt;
   return (
-    <div className="stack" style={{ gap: 8 }}>
+    <div className="stack" style={{ gap: 8 }} ref={box}>
       {shown.map((m) => {
         const mine = m.authorId === me.id;
         const fromTeacher = m.authorId !== studentId;
@@ -101,6 +117,11 @@ export function EvalFeedback({
             </div>
             {m.text && <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>}
             <Audio m={m} onPlay={fromTeacher ? () => heard(m) : undefined} />
+            {role === 'prof' && fromTeacher && !isAudio && (
+              <span className={'tag ' + (seenAt >= m.createdAt ? 'ok' : 'plain')} style={{ alignSelf: 'flex-start' }}>
+                {seenAt >= m.createdAt ? 'vu par l’élève' : 'pas encore vu'}
+              </span>
+            )}
             {role === 'prof' && fromTeacher && isAudio && (
               <div className="row" style={{ gap: 8 }}>
                 {h ? (

@@ -382,6 +382,11 @@ export async function startSync(userId: string, role?: string) {
   // Visiteur : une flashcard ancienne peut devenir publique, on relit donc les flashcards à chaque ouverture
   if (role === 'visiteur') await db.meta.delete('cursor:cards');
   await repairOnce();
+  // Accusés de lecture (15/12/2026) : le professeur relit une fois les marques de lecture de ses élèves
+  if (role === 'prof' && !(await db.meta.get('reads:2026-12-15'))) {
+    await db.meta.delete('cursor:messageReads');
+    await db.meta.put({ key: 'reads:2026-12-15', value: Date.now() });
+  }
   // Au chargement, on retente les envois refusés lors d'une session précédente
   await db.outbox.toCollection().modify((o) => {
     delete o.err;

@@ -97,3 +97,13 @@ export async function evalUnread(teacherId: string, evaluationId: string, studen
 export async function markEvalRead(userId: string, evaluationId: string, studentId: string) {
   await db.messageReads.put({ id: evalReadId(userId, evaluationId, studentId), userId, at: Date.now() });
 }
+
+// ---------- Accusés de lecture (vus par le professeur) ----------
+// Moment où `readerId` a lu la conversation (0 : jamais)
+export async function readAt(readerId: string, teacherId: string, studentId: string) {
+  return (await db.messageReads.get(readId(readerId, teacherId, studentId)))?.at ?? 0;
+}
+// Moment où l'élève a vu l'échange au sujet de sa copie (0 : jamais)
+export async function evalReadAt(studentId: string, evaluationId: string) {
+  return (await db.messageReads.get(evalReadId(studentId, evaluationId, studentId)))?.at ?? 0;
+}

@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, shortName, type Evaluation, type Group, type SelfCheck } from '../../../lib/db';
 import { round1, score } from '../../../lib/grading';
-import { evalUnread } from '../../../lib/messages';
+import { evalReadAt, evalUnread } from '../../../lib/messages';
 import { useAuth } from '../../../lib/auth';
 import { selfScore } from '../../../components/SelfCheck';
 import { FEELINGS, FoxFace } from '../../../components/Faces';
@@ -32,20 +32,33 @@ export function AutocorrectionTab({ ev }: { ev: Evaluation }) {
     [ev.id],
     new Map<string, SelfCheck>(),
   );
-  // Messages des élèves au sujet de cette copie (réponses à l'appréciation)
+  // Échanges au sujet de cette copie : messages de l'élève (lus par vous ?) et les vôtres (vus par l'élève ?)
+  type Talk = { fromStudent: number; unread: number; fromMe: number; seen: boolean; last?: string };
   const talk = useLiveQuery(
     async () => {
-      const m = new Map<string, { n: number; last?: string; unread: number }>();
-      const msgs = (await db.messages.toArray()).filter((x) => x.evaluationId === ev.id && x.authorId === x.studentId && !x.heardOf);
-      for (const x of msgs.sort((a, b) => a.createdAt - b.createdAt)) {
-        const cur = m.get(x.studentId) ?? { n: 0, unread: 0 };
-        m.set(x.studentId, { ...cur, n: cur.n + 1, last: x.text || (x.attachments.length ? 'message vocal' : '') });
+      const m = new Map<string, Talk>();
+      const all = (await db.messages.toArray()).filter((x) => x.evaluationId === ev.id).sort((a, b) => a.createdAt - b.createdAt);
+      const sids = [...new Set(all.map((x) => x.studentId))];
+      for (const sid of sids) {
+        const th = all.filter((x) => x.studentId === sid);
+        const shown = th.filter((x) => !x.heardOf);
+        const mineMsgs = shown.filter((x) => x.authorId !== sid);
+        const seenAt = await evalReadAt(sid, ev.id);
+        // Vu : un vocal écouté (accusé d'écoute) ou l'échange ouvert après le message
+        const seen = mineMsgs.every((x) => th.some((h) => h.heardOf === x.id) || seenAt >= x.createdAt);
+        const last = [...shown].reverse()[0];
+        m.set(sid, {
+          fromStudent: shown.length - mineMsgs.length,
+          unread: await evalUnread(session!.id, ev.id, sid),
+          fromMe: mineMsgs.length,
+          seen,
+          last: last ? `${last.authorId === sid ? 'Élève' : 'Vous'} : ${last.text || 'message vocal'}` : undefined,
+        });
       }
-      for (const [sid, v] of m) v.unread = await evalUnread(session!.id, ev.id, sid);
       return m;
     },
     [ev.id, session?.id],
-    new Map(),
+    new Map<string, Talk>(),
   );
 
   if (!ev.visibility.selfCheck)
@@ -170,18 +183,26 @@ export function AutocorrectionTab({ ev }: { ev: Evaluation }) {
                   </td>
                   <td className="small" style={{ maxWidth: 220 }}>
                     <span className="stack" style={{ gap: 4 }}>
-                      {t?.n ? (
+                      {t && (t.fromStudent > 0 || t.fromMe > 0) && (
                         <button
                           type="button"
-                          className="btn ghost small"
-                          style={{ alignSelf: 'flex-start' }}
-                          title={t.last}
+                          className="row"
+                          style={{ gap: 4, flexWrap: 'wrap', border: 'none', background: 'none', padding: 0, font: 'inherit', cursor: 'pointer', textAlign: 'left' }}
+                          title={`${t.last ?? ''} — ouvrir l'échange (Copie par copie)`}
                           onClick={() => setParams({ onglet: 'copies', eleve: student.id }, { replace: true })}
                         >
-                          <Icon name="message" size={14} /> {t.n} réponse(s) sur la copie
-                          {t.unread > 0 && <span className="tag warn" style={{ marginLeft: 4 }}>{t.unread} nouveau(x)</span>}
+                          {t.fromStudent > 0 && (
+                            <span className={'tag ' + (t.unread ? 'warn' : 'ok')} style={{ whiteSpace: 'nowrap' }}>
+                              <Icon name="message" size={12} /> élève · {t.unread ? `${t.unread} non lu${t.unread > 1 ? 's' : ''}` : 'lu'}
+                            </span>
+                          )}
+                          {t.fromMe > 0 && (
+                            <span className={'tag ' + (t.seen ? 'ok' : 'plain')} style={{ whiteSpace: 'nowrap' }}>
+                              <Icon name="message" size={12} /> vous · {t.seen ? 'vu' : 'pas encore vu'}
+                            </span>
+                          )}
                         </button>
-                      ) : null}
+                      )}
                       <Link to={`/prof/communication?classe=${groupId}&eleve=${student.id}`} className="small" style={{ whiteSpace: 'nowrap' }}>
                         Écrire à {student.firstName}
                       </Link>
