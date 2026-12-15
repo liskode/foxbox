@@ -725,3 +725,9 @@ table.list tr.click:hover td { background: #faf7ef; }
   .selfcheck-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   .selfcheck-aside { display: block; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; padding: 8px; border-radius: 12px; background: var(--muted-line, #eee); }
 }
+
+/* Enveloppe d'un message (sortant / entrant) avec point vert (lu) ou rouge (pas encore lu) */
+.mail-badge { position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; border: none; background: none; padding: 0; cursor: pointer; color: var(--ink); }
+.mail-dot { position: absolute; right: 2px; bottom: 3px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--paper, #fff); }
+.mail-dot.ok { background: #2e9d57; }
+.mail-dot.bad { background: #d64541; }

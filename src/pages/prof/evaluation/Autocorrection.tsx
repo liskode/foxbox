@@ -1,11 +1,12 @@
 // Évaluation : bilan des autocorrections d'une classe. Pour chaque élève : ressenti, note estimée face à la note du professeur,
 // écart, commentaires et bilan, et ses messages au sujet de cette copie (échange dans « Copie par copie », messagerie dans Communication).
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, shortName, type Evaluation, type Group, type SelfCheck } from '../../../lib/db';
 import { round1, score } from '../../../lib/grading';
-import { evalReadAt, evalUnread } from '../../../lib/messages';
+import { evalReadAt, evalUnread, readAt } from '../../../lib/messages';
+import { frDate } from '../../../lib/dates';
 import { useAuth } from '../../../lib/auth';
 import { selfScore } from '../../../components/SelfCheck';
 import { FEELINGS, FoxFace } from '../../../components/Faces';
@@ -20,6 +21,7 @@ export function AutocorrectionTab({ ev }: { ev: Evaluation }) {
   const { session } = useAuth();
   const { list, results } = useResults(ev);
   const [, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const groups = useLiveQuery(
     async () => ((await db.groups.bulkGet(ev.groupIds)).filter(Boolean) as Group[]).sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true })),
     [ev.groupIds.join()],
@@ -32,34 +34,50 @@ export function AutocorrectionTab({ ev }: { ev: Evaluation }) {
     [ev.id],
     new Map<string, SelfCheck>(),
   );
-  // Échanges au sujet de cette copie : messages de l'élève (lus par vous ?) et les vôtres (vus par l'élève ?)
-  type Talk = { fromStudent: number; unread: number; fromMe: number; seen: boolean; last?: string };
+  // Messages avec l'élève dans le cadre de cette évaluation : échanges sur la copie, et conversation (Communication)
+  // depuis la date de l'évaluation. Pour chaque sens, le dernier message : lu ou non, et où l'ouvrir.
+  type Last = { at: number; read: boolean; text: string; onCopy: boolean };
+  type Talk = { out?: Last; in?: Last };
   const talk = useLiveQuery(
     async () => {
+      const me = session!.id;
+      const start = new Date(ev.date + 'T00:00:00').getTime();
       const m = new Map<string, Talk>();
-      const all = (await db.messages.toArray()).filter((x) => x.evaluationId === ev.id).sort((a, b) => a.createdAt - b.createdAt);
-      const sids = [...new Set(all.map((x) => x.studentId))];
-      for (const sid of sids) {
-        const th = all.filter((x) => x.studentId === sid);
-        const shown = th.filter((x) => !x.heardOf);
-        const mineMsgs = shown.filter((x) => x.authorId !== sid);
-        const seenAt = await evalReadAt(sid, ev.id);
-        // Vu : un vocal écouté (accusé d'écoute) ou l'échange ouvert après le message
-        const seen = mineMsgs.every((x) => th.some((h) => h.heardOf === x.id) || seenAt >= x.createdAt);
-        const last = [...shown].reverse()[0];
-        m.set(sid, {
-          fromStudent: shown.length - mineMsgs.length,
-          unread: await evalUnread(session!.id, ev.id, sid),
-          fromMe: mineMsgs.length,
-          seen,
-          last: last ? `${last.authorId === sid ? 'Élève' : 'Vous'} : ${last.text || 'message vocal'}` : undefined,
-        });
+      const all = (await db.messages.toArray()).filter(
+        (x) =>
+          x.teacherId === me &&
+          !x.heardOf &&
+          x.thread !== 'groupe' &&
+          (x.evaluationId === ev.id ||
+            (!x.evaluationId && x.createdAt >= start && (x.authorId === x.studentId || (x.recipients ?? [x.studentId]).includes(x.studentId)))),
+      );
+      const heard = new Set((await db.messages.toArray()).filter((x) => x.evaluationId === ev.id && x.heardOf).map((x) => x.heardOf!));
+      for (const sid of new Set(all.map((x) => x.studentId))) {
+        const th = all.filter((x) => x.studentId === sid).sort((a, b) => b.createdAt - a.createdAt);
+        const lastOut = th.find((x) => x.authorId === me);
+        const lastIn = th.find((x) => x.authorId === sid);
+        const t: Talk = {};
+        if (lastOut) {
+          const onCopy = !!lastOut.evaluationId;
+          const at = onCopy ? await evalReadAt(sid, ev.id) : await readAt(sid, me, sid);
+          t.out = { at: lastOut.createdAt, onCopy, text: lastOut.text || 'message vocal', read: heard.has(lastOut.id) || at >= lastOut.createdAt };
+        }
+        if (lastIn) {
+          const onCopy = !!lastIn.evaluationId;
+          const read = onCopy ? !(await evalUnread(me, ev.id, sid)) : (await readAt(me, me, sid)) >= lastIn.createdAt;
+          t.in = { at: lastIn.createdAt, onCopy, text: lastIn.text || 'message vocal', read };
+        }
+        m.set(sid, t);
       }
       return m;
     },
-    [ev.id, session?.id],
+    [ev.id, ev.date, session?.id],
     new Map<string, Talk>(),
   );
+  const when = (ts: number) => {
+    const d = new Date(ts);
+    return `${frDate(d.toISOString().slice(0, 10))} à ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+  };
 
   if (!ev.visibility.selfCheck)
     return <div className="notice">L'autocorrection n'est pas activée pour cette évaluation (Barème et réglages › Visible par les élèves › Autocorrection).</div>;
@@ -117,7 +135,11 @@ export function AutocorrectionTab({ ev }: { ev: Evaluation }) {
         )}
       </div>
 
-      <div className="panel" style={{ overflowX: 'auto' }}>
+      <div className="panel stack" style={{ overflowX: 'auto', gap: 8 }}>
+        <span className="small muted">
+          Messages (sur la copie, ou dans Communication depuis le {frDate(ev.date)}) : <Icon name="mailOut" size={14} /> votre dernier message,{' '}
+          <Icon name="mailIn" size={14} /> le dernier de l'élève ; point vert : lu, point rouge : pas encore lu. Un clic ouvre l'échange.
+        </span>
         <table className="list" style={{ minWidth: 900 }}>
           <thead>
             <tr>
@@ -182,26 +204,33 @@ export function AutocorrectionTab({ ev }: { ev: Evaluation }) {
                     )}
                   </td>
                   <td className="small" style={{ maxWidth: 220 }}>
-                    <span className="stack" style={{ gap: 4 }}>
-                      {t && (t.fromStudent > 0 || t.fromMe > 0) && (
-                        <button
-                          type="button"
-                          className="row"
-                          style={{ gap: 4, flexWrap: 'wrap', border: 'none', background: 'none', padding: 0, font: 'inherit', cursor: 'pointer', textAlign: 'left' }}
-                          title={`${t.last ?? ''} — ouvrir l'échange (Copie par copie)`}
-                          onClick={() => setParams({ onglet: 'copies', eleve: student.id }, { replace: true })}
-                        >
-                          {t.fromStudent > 0 && (
-                            <span className={'tag ' + (t.unread ? 'warn' : 'ok')} style={{ whiteSpace: 'nowrap' }}>
-                              <Icon name="message" size={12} /> élève · {t.unread ? `${t.unread} non lu${t.unread > 1 ? 's' : ''}` : 'lu'}
-                            </span>
-                          )}
-                          {t.fromMe > 0 && (
-                            <span className={'tag ' + (t.seen ? 'ok' : 'plain')} style={{ whiteSpace: 'nowrap' }}>
-                              <Icon name="message" size={12} /> vous · {t.seen ? 'vu' : 'pas encore vu'}
-                            </span>
-                          )}
-                        </button>
+                    <span className="row" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'center' }}>
+                      {t && (t.out || t.in) && (
+                        <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                          {(['out', 'in'] as const).map((k) => {
+                            const x = t[k];
+                            if (!x) return null;
+                            const what =
+                              k === 'out'
+                                ? `Votre message du ${when(x.at)} : ${x.read ? 'vu' : 'pas encore vu'} par ${student.firstName}`
+                                : `Message de ${student.firstName} du ${when(x.at)} : ${x.read ? 'lu' : 'pas encore lu'}`;
+                            return (
+                              <button
+                                key={k}
+                                type="button"
+                                className="mail-badge"
+                                title={`${what}\n« ${x.text} »\n${x.onCopy ? 'Ouvrir l’échange sur la copie' : 'Ouvrir la conversation'}`}
+                                aria-label={what}
+                                onClick={() =>
+                                  x.onCopy ? setParams({ onglet: 'copies', eleve: student.id }, { replace: true }) : navigate(`/prof/communication?classe=${groupId}&eleve=${student.id}`)
+                                }
+                              >
+                                <Icon name={k === 'out' ? 'mailOut' : 'mailIn'} size={20} />
+                                <span className={'mail-dot ' + (x.read ? 'ok' : 'bad')} />
+                              </button>
+                            );
+                          })}
+                        </span>
                       )}
                       <Link to={`/prof/communication?classe=${groupId}&eleve=${student.id}`} className="small" style={{ whiteSpace: 'nowrap' }}>
                         Écrire à {student.firstName}
